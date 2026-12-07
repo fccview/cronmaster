@@ -109,7 +109,9 @@ export async function validateSession(sessionId: string): Promise<boolean> {
 
   return withLock(async () => {
     const sessions = await loadSessions();
-    const session = sessions[sessionId];
+    const session = Object.prototype.hasOwnProperty.call(sessions, sessionId)
+      ? sessions[sessionId]
+      : undefined;
 
     if (!session) {
       log.debug("Unknown session presented");
@@ -145,7 +147,9 @@ export async function getSession(sessionId: string): Promise<Session | null> {
   }
 
   const sessions = await loadSessions();
-  return sessions[sessionId] || null;
+  return Object.prototype.hasOwnProperty.call(sessions, sessionId)
+    ? sessions[sessionId]
+    : null;
 }
 
 export async function deleteSession(sessionId: string): Promise<void> {
