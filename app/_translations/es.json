@@ -78,7 +78,7 @@
         "close": "Cerrar",
         "healthy": "Sin errores",
         "failed": "Fallida (salida: {exitCode})",
-        "backupJob": "Hacer copia de seguridad de la tarea",
+        "backupJob": "Respaldar tarea",
         "restoreJob": "Restaurar tarea",
         "backupAll": "Respaldar todas",
         "backups": "Copias de seguridad",
