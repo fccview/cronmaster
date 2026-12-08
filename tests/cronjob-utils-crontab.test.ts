@@ -55,6 +55,11 @@ const jobRef = (id: string, schedule: string, command: string) => ({
   user: "root",
 });
 
+const signature = (source: string[]) =>
+  parseJobsFromLines(source.join("\n").split("\n"), "root").map(
+    (job) => `${job.schedule} ${job.command} ${job.paused ? "paused" : "active"}`
+  );
+
 beforeEach(() => {
   host.crontab = crontab;
   host.writes = [];
@@ -197,11 +202,6 @@ describe("every job in a crontab full of variables", () => {
     "@daily borg prune --keep-daily 7",
   ];
 
-  const signature = (source: string[]) =>
-    parseJobsFromLines(source.join("\n").split("\n"), "root").map(
-      (job) => `${job.schedule} ${job.command} ${job.paused ? "paused" : "active"}`
-    );
-
   const jobs = signature(lines);
 
   it("never lists a variable as a job", () => {
@@ -243,6 +243,72 @@ describe("every job in a crontab full of variables", () => {
         ? job.replace(/paused$/, "active")
         : job.replace(/active$/, "paused");
       keepsVariables(result);
+      expect(signature(result)).toEqual(jobs.map((other, i) => (i === index ? flipped : other)));
+    });
+  });
+});
+
+describe("every job in a crontab with hand-mangled paused blocks", () => {
+  const brokenPausedLines = [
+    "# PAUSED: backup | id: aaaa-bbbb",
+    "# PAUSED: not a job",
+    "# just a note",
+    "# PAUSED: orphan right above a job",
+    "# PAUSED: dangling at the end",
+  ];
+
+  const lines = [
+    brokenPausedLines[0],
+    "#0 3 * * * /usr/local/bin/backup.sh",
+    "0 * * * * echo a",
+    brokenPausedLines[1],
+    brokenPausedLines[2],
+    "# PAUSED: certbot | id: g5f6-d7s8",
+    "# 30 2 * * 0 /usr/bin/certbot renew --quiet",
+    brokenPausedLines[3],
+    "1 * * * * echo b",
+    brokenPausedLines[4],
+  ];
+
+  const jobs = signature(lines);
+
+  it("only lists paused blocks that hold a real cron line", () => {
+    expect(jobs).toEqual([
+      "0 * * * * echo a active",
+      "30 2 * * 0 /usr/bin/certbot renew --quiet paused",
+      "1 * * * * echo b active",
+    ]);
+  });
+
+  it("writes every line it did not target back byte for byte", () => {
+    expect(deleteJobInLines(lines, 2)).toEqual(lines.filter((line) => line !== "1 * * * * echo b"));
+  });
+
+  jobs.forEach((job, index) => {
+    const others = jobs.filter((_, other) => other !== index);
+    const keepsBrokenPausedLines = (result: string[]) =>
+      expect(result.filter((line) => brokenPausedLines.includes(line))).toEqual(brokenPausedLines);
+
+    it(`deletes only "${job}"`, () => {
+      const result = deleteJobInLines(lines, index);
+      keepsBrokenPausedLines(result);
+      expect(signature(result)).toEqual(others);
+    });
+
+    it(`updates only "${job}"`, () => {
+      const result = updateJobInLines(lines, index, "5 4 * * *", "echo updated", "", false, "zzzz-9999");
+      keepsBrokenPausedLines(result);
+      expect(signature(result).filter((line) => !line.includes("echo updated"))).toEqual(others);
+    });
+
+    it(`${job.endsWith("paused") ? "resumes" : "pauses"} only "${job}"`, () => {
+      const result = job.endsWith("paused")
+        ? resumeJobInLines(lines, index, "g5f6-d7s8")
+        : pauseJobInLines(lines, index, "zzzz-9999");
+      const flipped = job.endsWith("paused")
+        ? job.replace(/paused$/, "active")
+        : job.replace(/active$/, "paused");
+      keepsBrokenPausedLines(result);
       expect(signature(result)).toEqual(jobs.map((other, i) => (i === index ? flipped : other)));
     });
   });
