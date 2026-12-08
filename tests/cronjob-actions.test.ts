@@ -238,7 +238,8 @@ describe("restoreCronJob", () => {
       job.comment,
       "root",
       false,
-      true
+      true,
+      job.id
     );
   });
 
@@ -256,7 +257,8 @@ describe("restoreCronJob", () => {
       job.comment,
       "root",
       false,
-      false
+      false,
+      job.id
     );
   });
 });

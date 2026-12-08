@@ -15,8 +15,30 @@ const generateStableJobId = (
   return hash.substring(0, 8);
 };
 
-const CRON_FIELD_SEPARATOR = /(?:\s|\t)+/;
+const LEADING_CRON_FIELD = /^(\S+)\s+/;
 const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\s*=/;
+const MACRO_PREFIX = "@";
+const MACRO_FIELD_COUNT = 1;
+const SCHEDULE_FIELD_COUNT = 5;
+
+const takeLeadingFields = (
+  line: string,
+  count: number
+): { fields: string[]; rest: string } | null => {
+  const fields: string[] = [];
+  let rest = line.trimStart();
+
+  for (let n = 0; n < count; n++) {
+    const match = rest.match(LEADING_CRON_FIELD);
+    if (!match) {
+      return null;
+    }
+    fields.push(match[1]);
+    rest = rest.slice(match[0].length);
+  }
+
+  return rest ? { fields, rest } : null;
+};
 
 const splitJobLine = (
   line: string
@@ -25,19 +47,13 @@ const splitJobLine = (
     return null;
   }
 
-  const parts = line.split(CRON_FIELD_SEPARATOR);
+  const fieldCount = line.trimStart().startsWith(MACRO_PREFIX)
+    ? MACRO_FIELD_COUNT
+    : SCHEDULE_FIELD_COUNT;
+  const split = takeLeadingFields(line, fieldCount);
 
-  if (parts[0].startsWith("@")) {
-    return parts.length >= 2
-      ? { schedule: parts[0], command: line.slice(line.indexOf(parts[1])) }
-      : null;
-  }
-
-  return parts.length >= 6
-    ? {
-        schedule: parts.slice(0, 5).join(" "),
-        command: line.slice(line.indexOf(parts[5])),
-      }
+  return split
+    ? { schedule: split.fields.join(" "), command: split.rest }
     : null;
 };
 

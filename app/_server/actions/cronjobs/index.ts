@@ -28,12 +28,26 @@ import { requireActionAuth } from "@/app/_utils/server-action-auth";
 import {
   debugDetails,
   isSafeJobId,
+  isValidCronCommand,
   isValidCronSchedule,
 } from "@/app/_utils/security-utils";
 import { getErrorMessage } from "@/app/_utils/error-utils";
 import { isLiveUpdatesEnabled } from "@/app/_utils/sse-broadcaster";
 
 const log = createLogger("job");
+
+type ActionResult = {
+  success: boolean;
+  message: string;
+  messageKey?: string;
+  details?: string;
+};
+
+const INVALID_COMMAND: ActionResult = {
+  success: false,
+  message: "Command must be a single line",
+  messageKey: "cronjobs.invalidCommand",
+};
 
 const resolveCommandFromForm = async (formData: FormData) => {
   const { fetchScripts } = await import("@/app/_server/actions/scripts");
@@ -57,7 +71,7 @@ export const fetchCronJobs = async (): Promise<CronJob[]> => {
 
 export const createCronJob = async (
   formData: FormData
-): Promise<{ success: boolean; message: string; details?: string }> => {
+): Promise<ActionResult> => {
   await requireActionAuth();
   try {
     const schedule = formData.get("schedule") as string;
@@ -78,6 +92,11 @@ export const createCronJob = async (
     if (!resolved.success) {
       log.warn("Create job rejected", { reason: resolved.message, user });
       return resolved;
+    }
+
+    if (!isValidCronCommand(resolved.command)) {
+      log.warn("Create job rejected, command is not a single line", { user });
+      return INVALID_COMMAND;
     }
 
     const success = await addCronJob(
@@ -118,8 +137,6 @@ type JobRef = {
   comment?: string;
   user: string;
 };
-
-type ActionResult = { success: boolean; message: string; details?: string };
 
 type LineTransform = (lines: string[], index: number, id: string) => string[];
 
@@ -181,7 +198,7 @@ export const removeCronJob = async (jobData: JobRef): Promise<ActionResult> =>
 
 export const editCronJob = async (
   formData: FormData
-): Promise<{ success: boolean; message: string; details?: string }> => {
+): Promise<ActionResult> => {
   await requireActionAuth();
   try {
     const id = formData.get("id") as string;
@@ -202,6 +219,11 @@ export const editCronJob = async (
     if (!resolved.success) {
       log.warn("Update job rejected", { jobId: id, reason: resolved.message });
       return resolved;
+    }
+
+    if (!isValidCronCommand(resolved.command)) {
+      log.warn("Update job rejected, command is not a single line", { jobId: id });
+      return INVALID_COMMAND;
     }
 
     const cronJobs = await getCronJobs(false);
@@ -301,10 +323,16 @@ export const fetchAvailableUsers = async (): Promise<string[]> => {
 
 export const toggleCronJobLogging = async (
   jobData: { id: string; schedule: string; command: string; comment?: string; user: string; logsEnabled?: boolean }
-): Promise<{ success: boolean; message: string; details?: string }> => {
+): Promise<ActionResult> => {
   await requireActionAuth();
   if (!isSafeJobId(jobData?.id)) {
     return { success: false, message: "Invalid cron job id" };
+  }
+  if (!isValidCronCommand(jobData.command)) {
+    log.warn("Toggle logging rejected, command is not a single line", {
+      jobId: jobData.id,
+    });
+    return INVALID_COMMAND;
   }
   try {
     const newLogsEnabled = !jobData.logsEnabled;
@@ -486,12 +514,13 @@ const addJobFromBackup = (job: CronJob) =>
     job.comment || "",
     job.user,
     job.logsEnabled || false,
-    job.paused || false
+    job.paused || false,
+    job.id
   );
 
 export const restoreCronJob = async (
   filename: string
-): Promise<{ success: boolean; message: string; details?: string }> => {
+): Promise<ActionResult> => {
   await requireActionAuth();
   try {
     const {
@@ -506,6 +535,14 @@ export const restoreCronJob = async (
     }
 
     const job = result.job;
+
+    if (!isValidCronCommand(job.command)) {
+      log.warn("Restore rejected, backup command is not a single line", {
+        filename,
+      });
+      return INVALID_COMMAND;
+    }
+
     const success = await addJobFromBackup(job);
 
     if (success) {
@@ -580,6 +617,14 @@ export const restoreAllCronJobs = async (): Promise<{
     let failedCount = 0;
 
     for (const backup of backups) {
+      if (!isValidCronCommand(backup.job.command)) {
+        log.warn("Restore skipped, backup command is not a single line", {
+          filename: backup.filename,
+        });
+        failedCount++;
+        continue;
+      }
+
       let success = false;
       try {
         success = await addJobFromBackup(backup.job);
