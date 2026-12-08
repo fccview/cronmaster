@@ -188,9 +188,10 @@ export const addCronJob = async (
       jobId
     );
 
+    const cronLine = `${schedule.trim()} ${finalCommand}`;
     const newEntry = paused
-      ? `# PAUSED: ${formattedComment}\n# ${schedule} ${finalCommand}`
-      : `# ${formattedComment}\n${schedule} ${finalCommand}`;
+      ? `# PAUSED: ${formattedComment}\n# ${cronLine}`
+      : `# ${formattedComment}\n${cronLine}`;
 
     const newCron =
       cronContent.trim() === ""
