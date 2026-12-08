@@ -15,10 +15,34 @@ const generateStableJobId = (
   return hash.substring(0, 8);
 };
 
-export const isJobLine = (trimmedLine: string): boolean => {
-  const parts = trimmedLine.split(/(?:\s|\t)+/);
-  return parts[0].startsWith("@") ? parts.length >= 2 : parts.length >= 6;
+const CRON_FIELD_SEPARATOR = /(?:\s|\t)+/;
+const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\s*=/;
+
+const splitJobLine = (
+  line: string
+): { schedule: string; command: string } | null => {
+  if (ENV_ASSIGNMENT.test(line)) {
+    return null;
+  }
+
+  const parts = line.split(CRON_FIELD_SEPARATOR);
+
+  if (parts[0].startsWith("@")) {
+    return parts.length >= 2
+      ? { schedule: parts[0], command: line.slice(line.indexOf(parts[1])) }
+      : null;
+  }
+
+  return parts.length >= 6
+    ? {
+        schedule: parts.slice(0, 5).join(" "),
+        command: line.slice(line.indexOf(parts[5])),
+      }
+    : null;
 };
+
+const isJobLine = (trimmedLine: string): boolean =>
+  splitJobLine(trimmedLine) !== null;
 
 export const pauseJobInLines = (
   lines: string[],
@@ -326,20 +350,10 @@ export const parseJobsFromLines = (
       if (i + 1 < lines.length) {
         const nextLine = lines[i + 1].trim();
         if (nextLine.startsWith("# ")) {
-          const commentedCron = nextLine.substring(2);
-          const parts = commentedCron.split(/(?:\s|\t)+/);
-          let schedule: string | undefined;
-          let command: string | undefined;
+          const pausedJob = splitJobLine(nextLine.substring(2));
 
-          if (parts[0].startsWith("@") && parts.length >= 2) {
-            schedule = parts[0];
-            command = commentedCron.slice(commentedCron.indexOf(parts[1]));
-          } else if (parts.length >= 6) {
-            schedule = parts.slice(0, 5).join(" ");
-            command = commentedCron.slice(commentedCron.indexOf(parts[5]));
-          }
-
-          if (schedule && command) {
+          if (pausedJob) {
+            const { schedule, command } = pausedJob;
             const jobId =
               uuid || generateStableJobId(schedule, command, user, comment, i);
 
@@ -382,20 +396,10 @@ export const parseJobsFromLines = (
       }
     }
 
-    let schedule, command;
-    const parts = trimmedLine.split(/(?:\s|\t)+/);
+    const activeJob = splitJobLine(trimmedLine);
 
-    if (parts[0].startsWith("@")) {
-      if (parts.length >= 2) {
-        schedule = parts[0];
-        command = trimmedLine.slice(trimmedLine.indexOf(parts[1]));
-      }
-    } else if (parts.length >= 6) {
-      schedule = parts.slice(0, 5).join(" ");
-      command = trimmedLine.slice(trimmedLine.indexOf(parts[5]));
-    }
-
-    if (schedule && command) {
+    if (activeJob) {
+      const { schedule, command } = activeJob;
       const jobId =
         currentUuid ||
         generateStableJobId(schedule, command, user, currentComment, i);
