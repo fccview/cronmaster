@@ -325,6 +325,48 @@ describe("addCronJob", () => {
     expect(lines[lines.length - 2]).toMatch(/^# new \| id: [a-z0-9]{4}-[a-z0-9]{4}$/);
   });
 
+  it("writes a paused job in the paused form", async () => {
+    await expect(addCronJob("*/5 * * * *", "echo hi", "new", "root", false, true)).resolves.toBe(true);
+
+    host.crontab = host.writes[0].content;
+    const added = (await getCronJobs(false)).find((job) => job.comment === "new");
+    expect(added).toMatchObject({ schedule: "*/5 * * * *", command: "echo hi", paused: true });
+  });
+
+  it("writes the paused form byte for byte like the pause action, so resume works on it", async () => {
+    host.crontab = "";
+    await addCronJob("*/5 * * * *", "echo hi", "new", "root", false, true);
+    const paused = host.writes[0].content;
+    const id = paused.match(/id: ([a-z0-9-]+)/)?.[1] ?? "";
+    const active = `# new | id: ${id}\n*/5 * * * * echo hi`;
+
+    expect(pauseJobInLines(active.split("\n"), 0, id).join("\n")).toBe(paused);
+    expect(resumeJobInLines(paused.split("\n"), 0, id).join("\n")).toBe(active);
+  });
+
+  it("keeps logging metadata and the wrapper on a paused job", async () => {
+    host.crontab = "";
+    await addCronJob("0 3 * * *", "echo backup", "nightly", "root", true, true);
+
+    const [commentLine, cronLine] = host.writes[0].content.split("\n");
+    expect(commentLine).toMatch(/^# PAUSED: nightly \| logsEnabled: true \| id: [a-z0-9-]+$/);
+    expect(cronLine).toMatch(/^# 0 3 \* \* \* .*cron-log-wrapper\.sh.*echo backup/);
+
+    host.crontab = host.writes[0].content;
+    const [job] = await getCronJobs(false);
+    expect(job).toMatchObject({ schedule: "0 3 * * *", paused: true, logsEnabled: true });
+  });
+
+  it("reads back a paused job whose schedule came in with stray whitespace", async () => {
+    host.crontab = "";
+    await addCronJob("  @daily ", "echo hi", "", "root", false, true);
+
+    host.crontab = host.writes[0].content;
+    expect(await getCronJobs(false)).toMatchObject([
+      { schedule: "@daily", command: "echo hi", paused: true },
+    ]);
+  });
+
   it("falls back to the host target crontab when no user is given", async () => {
     host.crontab = "";
     await expect(addCronJob("*/5 * * * *", "echo hi", "")).resolves.toBe(true);

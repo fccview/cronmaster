@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   runJobSynchronously: vi.fn(),
   runJobInBackground: vi.fn(),
   isDocker: vi.fn(),
+  restoreJobFromBackup: vi.fn(),
+  getAllBackupFiles: vi.fn(),
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -26,6 +28,11 @@ vi.mock("@/app/_utils/cronjob-utils", () => ({
   findJobIndex: vi.fn(),
 }));
 
+vi.mock("@/app/_utils/backup-utils", () => ({
+  restoreJobFromBackup: mocks.restoreJobFromBackup,
+  getAllBackupFiles: mocks.getAllBackupFiles,
+}));
+
 vi.mock("@/app/_utils/job-execution-utils", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("@/app/_utils/job-execution-utils")>();
@@ -41,6 +48,8 @@ import {
   createCronJob,
   editCronJob,
   executeJob,
+  restoreAllCronJobs,
+  restoreCronJob,
   runCronJob,
   toggleCronJobLogging,
 } from "@/app/_server/actions/cronjobs";
@@ -210,5 +219,58 @@ describe("cloneCronJob", () => {
       "root",
       false
     );
+  });
+});
+
+describe("restoreCronJob", () => {
+  it("restores a paused job as paused", async () => {
+    mocks.restoreJobFromBackup.mockResolvedValue({
+      success: true,
+      job: { ...job, paused: true },
+    });
+
+    const result = await restoreCronJob(`${job.id}.job`);
+
+    expect(result.success).toBe(true);
+    expect(mocks.addCronJob).toHaveBeenCalledWith(
+      job.schedule,
+      job.command,
+      job.comment,
+      "root",
+      false,
+      true
+    );
+  });
+
+  it("restores backups from older versions without a paused field as active", async () => {
+    mocks.restoreJobFromBackup.mockResolvedValue({
+      success: true,
+      job: { ...job, paused: undefined },
+    });
+
+    await restoreCronJob(`${job.id}.job`);
+
+    expect(mocks.addCronJob).toHaveBeenCalledWith(
+      job.schedule,
+      job.command,
+      job.comment,
+      "root",
+      false,
+      false
+    );
+  });
+});
+
+describe("restoreAllCronJobs", () => {
+  it("keeps each backup paused or active", async () => {
+    mocks.getAllBackupFiles.mockResolvedValue([
+      { filename: "a.job", job: { ...job, paused: true }, backedUpAt: "" },
+      { filename: "b.job", job, backedUpAt: "" },
+    ]);
+
+    const result = await restoreAllCronJobs();
+
+    expect(result.success).toBe(true);
+    expect(mocks.addCronJob.mock.calls.map((call) => call[5])).toEqual([true, false]);
   });
 });
