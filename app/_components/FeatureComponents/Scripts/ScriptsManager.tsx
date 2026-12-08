@@ -28,6 +28,7 @@ import { CloneScriptModal } from "@/app/_components/FeatureComponents/Modals/Clo
 import { showToast } from "@/app/_components/GlobalComponents/UIElements/Toast";
 import { useTranslations } from "next-intl";
 import { createLogger } from "@/app/_utils/logger";
+import { defaultScriptContent } from "@/app/_utils/script-template-utils";
 
 const log = createLogger("ui:scripts");
 
@@ -56,7 +57,7 @@ export const ScriptsManager = ({
   const defaultFormValues = {
     name: "",
     description: "",
-    content: "#!/bin/bash\n# Your script here\necho 'Hello World'",
+    content: defaultScriptContent(t),
   };
 
   const [createForm, setCreateForm] = useState(defaultFormValues);

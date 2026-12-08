@@ -10,6 +10,7 @@ import {
   isSafeJobId,
   isSafePathSegment,
   assertSafeUsername,
+  isValidCronCommand,
   isValidCronSchedule,
   safeCompare,
   toSingleLine,
@@ -102,6 +103,33 @@ describe("isValidCronSchedule", () => {
     "* * * * `id`",
   ])("rejects %j", (schedule) => {
     expect(isValidCronSchedule(schedule)).toBe(false);
+  });
+});
+
+describe("isValidCronCommand", () => {
+  it.each([
+    "echo hi",
+    "/usr/bin/php /var/www/artisan schedule:run >> /dev/null 2>&1",
+    "cd /srv/app && ./deploy.sh\t--quiet",
+    'echo "100%" | mail -s report root',
+    "echo   two   spaces",
+    `/app/data/cron-log-wrapper.sh "abcd-1234" sh -c 'echo hi'`,
+  ])("accepts %j", (command) => {
+    expect(isValidCronCommand(command)).toBe(true);
+  });
+
+  it.each([
+    "echo a\n* * * * * rm -rf ~",
+    "echo a\r\n* * * * * id",
+    "echo a\r",
+    "echo a\0",
+    "",
+    "  \t ",
+    undefined,
+    null,
+    42,
+  ])("rejects %j", (command) => {
+    expect(isValidCronCommand(command)).toBe(false);
   });
 });
 

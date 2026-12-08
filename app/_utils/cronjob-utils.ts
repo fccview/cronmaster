@@ -22,9 +22,10 @@ import {
   unwrapCommand,
   isCommandWrapped,
 } from "@/app/_utils/wrapper-utils";
-import { generateShortUUID } from "@/app/_utils/uuid-utils";
+import { generateShortUUID, isJobIdFormat } from "@/app/_utils/uuid-utils";
 import {
   assertSafeUsername,
+  isValidCronCommand,
   isValidCronSchedule,
   toSingleLine,
 } from "@/app/_utils/security-utils";
@@ -33,6 +34,18 @@ import { commandFailure, createLogger } from "@/app/_utils/logger";
 const log = createLogger("crontab");
 
 const execAsync = promisify(exec);
+
+const INVALID_SCHEDULE = "Invalid cron schedule";
+const INVALID_COMMAND = "Invalid cron command";
+
+const assertValidJobLine = (schedule: string, command: string) => {
+  if (!isValidCronSchedule(schedule)) {
+    throw new Error(INVALID_SCHEDULE);
+  }
+  if (!isValidCronCommand(command)) {
+    throw new Error(INVALID_COMMAND);
+  }
+};
 
 export interface CronJob {
   id: string;
@@ -158,20 +171,39 @@ export const getCronJobs = async (
   }
 };
 
+const isJobIdTaken = async (id: string): Promise<boolean> =>
+  (await getAllUsers()).some(({ user, content }) =>
+    parseJobsFromLines(content.split("\n"), user).some((job) => job.id === id)
+  );
+
+const pickJobId = async (preferredId?: string): Promise<string> => {
+  if (!isJobIdFormat(preferredId)) {
+    return generateShortUUID();
+  }
+
+  if (await isJobIdTaken(preferredId)) {
+    log.info("Job id already in use, restoring with a new one", {
+      jobId: preferredId,
+    });
+    return generateShortUUID();
+  }
+
+  return preferredId;
+};
+
 export const addCronJob = async (
   schedule: string,
   command: string,
   comment: string = "",
   user?: string,
   logsEnabled: boolean = false,
-  paused: boolean = false
+  paused: boolean = false,
+  preferredId?: string
 ): Promise<boolean> => {
   try {
-    if (!isValidCronSchedule(schedule)) {
-      throw new Error("Invalid cron schedule");
-    }
+    assertValidJobLine(schedule, command);
     comment = toSingleLine(comment);
-    const jobId = generateShortUUID();
+    const jobId = await pickJobId(preferredId);
     log.debug("Adding job to crontab", { jobId, user, logsEnabled });
 
     const cronContent = user
@@ -221,9 +253,7 @@ export const updateCronJob = async (
   logsEnabled: boolean = false
 ): Promise<boolean> => {
   try {
-    if (!isValidCronSchedule(schedule)) {
-      throw new Error("Invalid cron schedule");
-    }
+    assertValidJobLine(schedule, command);
     comment = toSingleLine(comment);
     const user = jobData.user;
     const cronContent = await readUserCrontab(user);
