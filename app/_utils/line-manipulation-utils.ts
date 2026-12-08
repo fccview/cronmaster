@@ -15,6 +15,52 @@ const generateStableJobId = (
   return hash.substring(0, 8);
 };
 
+const CRON_FIELD_SEPARATOR = /(?:\s|\t)+/;
+const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*\s*=/;
+
+const splitJobLine = (
+  line: string
+): { schedule: string; command: string } | null => {
+  if (ENV_ASSIGNMENT.test(line)) {
+    return null;
+  }
+
+  const parts = line.split(CRON_FIELD_SEPARATOR);
+
+  if (parts[0].startsWith("@")) {
+    return parts.length >= 2
+      ? { schedule: parts[0], command: line.slice(line.indexOf(parts[1])) }
+      : null;
+  }
+
+  return parts.length >= 6
+    ? {
+        schedule: parts.slice(0, 5).join(" "),
+        command: line.slice(line.indexOf(parts[5])),
+      }
+    : null;
+};
+
+const isJobLine = (trimmedLine: string): boolean =>
+  splitJobLine(trimmedLine) !== null;
+
+const pausedJobAt = (
+  lines: string[],
+  i: number
+): { schedule: string; command: string } | null => {
+  if (!lines[i].trim().startsWith("# PAUSED:") || i + 1 >= lines.length) {
+    return null;
+  }
+
+  const nextLine = lines[i + 1].trim();
+  return nextLine.startsWith("# ") && !nextLine.startsWith("# PAUSED:")
+    ? splitJobLine(nextLine.substring(2))
+    : null;
+};
+
+const isPausedJobAt = (lines: string[], i: number): boolean =>
+  pausedJobAt(lines, i) !== null;
+
 export const pauseJobInLines = (
   lines: string[],
   targetJobIndex: number,
@@ -50,13 +96,13 @@ export const pauseJobInLines = (
 
     if (trimmedLine.startsWith("# PAUSED:")) {
       newCronEntries.push(line);
-      if (i + 1 < lines.length && lines[i + 1].trim().startsWith("# ")) {
+      if (isPausedJobAt(lines, i)) {
         newCronEntries.push(lines[i + 1]);
         i += 2;
+        currentJobIndex++;
       } else {
         i++;
       }
-      currentJobIndex++;
       continue;
     }
 
@@ -64,7 +110,7 @@ export const pauseJobInLines = (
       if (
         i + 1 < lines.length &&
         !lines[i + 1].trim().startsWith("#") &&
-        lines[i + 1].trim()
+        isJobLine(lines[i + 1].trim())
       ) {
         if (currentJobIndex === targetJobIndex) {
           const commentText = trimmedLine.substring(1).trim();
@@ -89,6 +135,12 @@ export const pauseJobInLines = (
         newCronEntries.push(line);
         i++;
       }
+      continue;
+    }
+
+    if (!isJobLine(trimmedLine)) {
+      newCronEntries.push(line);
+      i++;
       continue;
     }
 
@@ -141,33 +193,30 @@ export const resumeJobInLines = (
     }
 
     if (trimmedLine.startsWith("# PAUSED:")) {
+      if (!isPausedJobAt(lines, i)) {
+        newCronEntries.push(line);
+        i++;
+        continue;
+      }
+
       if (currentJobIndex === targetJobIndex) {
         const commentText = trimmedLine.substring(9).trim();
         const { comment, logsEnabled } = parseCommentMetadata(commentText);
-        if (i + 1 < lines.length && lines[i + 1].trim().startsWith("# ")) {
-          const cronLine = lines[i + 1].trim().substring(2);
-          const formattedComment = formatCommentWithMetadata(
-            comment,
-            logsEnabled,
-            uuid
-          );
-          const resumedEntry = formattedComment
-            ? `# ${formattedComment}\n${cronLine}`
-            : cronLine;
-          newCronEntries.push(resumedEntry);
-          i += 2;
-        } else {
-          i++;
-        }
+        const cronLine = lines[i + 1].trim().substring(2);
+        const formattedComment = formatCommentWithMetadata(
+          comment,
+          logsEnabled,
+          uuid
+        );
+        const resumedEntry = formattedComment
+          ? `# ${formattedComment}\n${cronLine}`
+          : cronLine;
+        newCronEntries.push(resumedEntry);
       } else {
         newCronEntries.push(line);
-        if (i + 1 < lines.length && lines[i + 1].trim().startsWith("# ")) {
-          newCronEntries.push(lines[i + 1]);
-          i += 2;
-        } else {
-          i++;
-        }
+        newCronEntries.push(lines[i + 1]);
       }
+      i += 2;
       currentJobIndex++;
       continue;
     }
@@ -179,7 +228,9 @@ export const resumeJobInLines = (
     }
 
     newCronEntries.push(line);
-    currentJobIndex++;
+    if (isJobLine(trimmedLine)) {
+      currentJobIndex++;
+    }
     i++;
   }
 
@@ -307,43 +358,28 @@ export const parseJobsFromLines = (
     }
 
     if (trimmedLine.startsWith("# PAUSED:")) {
-      const commentText = trimmedLine.substring(9).trim();
-      const { comment, logsEnabled, uuid } = parseCommentMetadata(commentText);
+      const pausedJob = pausedJobAt(lines, i);
 
-      if (i + 1 < lines.length) {
-        const nextLine = lines[i + 1].trim();
-        if (nextLine.startsWith("# ")) {
-          const commentedCron = nextLine.substring(2);
-          const parts = commentedCron.split(/(?:\s|\t)+/);
-          let schedule: string | undefined;
-          let command: string | undefined;
+      if (pausedJob) {
+        const commentText = trimmedLine.substring(9).trim();
+        const { comment, logsEnabled, uuid } =
+          parseCommentMetadata(commentText);
+        const { schedule, command } = pausedJob;
+        const jobId =
+          uuid || generateStableJobId(schedule, command, user, comment, i);
 
-          if (parts[0].startsWith("@") && parts.length >= 2) {
-            schedule = parts[0];
-            command = commentedCron.slice(commentedCron.indexOf(parts[1]));
-          } else if (parts.length >= 6) {
-            schedule = parts.slice(0, 5).join(" ");
-            command = commentedCron.slice(commentedCron.indexOf(parts[5]));
-          }
+        jobs.push({
+          id: jobId,
+          schedule,
+          command,
+          comment: comment || undefined,
+          user,
+          paused: true,
+          logsEnabled,
+        });
 
-          if (schedule && command) {
-            const jobId =
-              uuid || generateStableJobId(schedule, command, user, comment, i);
-
-            jobs.push({
-              id: jobId,
-              schedule,
-              command,
-              comment: comment || undefined,
-              user,
-              paused: true,
-              logsEnabled,
-            });
-
-            i += 2;
-            continue;
-          }
-        }
+        i += 2;
+        continue;
       }
       i++;
       continue;
@@ -353,7 +389,7 @@ export const parseJobsFromLines = (
       if (
         i + 1 < lines.length &&
         !lines[i + 1].trim().startsWith("#") &&
-        lines[i + 1].trim()
+        isJobLine(lines[i + 1].trim())
       ) {
         const commentText = trimmedLine.substring(1).trim();
         const { comment, logsEnabled, uuid } =
@@ -369,20 +405,10 @@ export const parseJobsFromLines = (
       }
     }
 
-    let schedule, command;
-    const parts = trimmedLine.split(/(?:\s|\t)+/);
+    const activeJob = splitJobLine(trimmedLine);
 
-    if (parts[0].startsWith("@")) {
-      if (parts.length >= 2) {
-        schedule = parts[0];
-        command = trimmedLine.slice(trimmedLine.indexOf(parts[1]));
-      }
-    } else if (parts.length >= 6) {
-      schedule = parts.slice(0, 5).join(" ");
-      command = trimmedLine.slice(trimmedLine.indexOf(parts[5]));
-    }
-
-    if (schedule && command) {
+    if (activeJob) {
+      const { schedule, command } = activeJob;
       const jobId =
         currentUuid ||
         generateStableJobId(schedule, command, user, currentComment, i);
@@ -440,21 +466,17 @@ export const deleteJobInLines = (
     }
 
     if (trimmedLine.startsWith("# PAUSED:")) {
+      if (!isPausedJobAt(lines, i)) {
+        newCronEntries.push(line);
+        i++;
+        continue;
+      }
+
       if (currentJobIndex !== targetJobIndex) {
         newCronEntries.push(line);
-        if (i + 1 < lines.length && lines[i + 1].trim().startsWith("# ")) {
-          newCronEntries.push(lines[i + 1]);
-          i += 2;
-        } else {
-          i++;
-        }
-      } else {
-        if (i + 1 < lines.length && lines[i + 1].trim().startsWith("# ")) {
-          i += 2;
-        } else {
-          i++;
-        }
+        newCronEntries.push(lines[i + 1]);
       }
+      i += 2;
       currentJobIndex++;
       continue;
     }
@@ -463,7 +485,7 @@ export const deleteJobInLines = (
       if (
         i + 1 < lines.length &&
         !lines[i + 1].trim().startsWith("#") &&
-        lines[i + 1].trim()
+        isJobLine(lines[i + 1].trim())
       ) {
         if (currentJobIndex !== targetJobIndex) {
           newCronEntries.push(line);
@@ -475,6 +497,12 @@ export const deleteJobInLines = (
         newCronEntries.push(line);
         i++;
       }
+      continue;
+    }
+
+    if (!isJobLine(trimmedLine)) {
+      newCronEntries.push(line);
+      i++;
       continue;
     }
 
@@ -527,6 +555,12 @@ export const updateJobInLines = (
     }
 
     if (trimmedLine.startsWith("# PAUSED:")) {
+      if (!isPausedJobAt(lines, i)) {
+        newCronEntries.push(line);
+        i++;
+        continue;
+      }
+
       if (currentJobIndex === targetJobIndex) {
         const formattedComment = formatCommentWithMetadata(
           comment,
@@ -537,20 +571,11 @@ export const updateJobInLines = (
           ? `# PAUSED: ${formattedComment}\n# ${schedule} ${command}`
           : `# PAUSED:\n# ${schedule} ${command}`;
         newCronEntries.push(newEntry);
-        if (i + 1 < lines.length && lines[i + 1].trim().startsWith("# ")) {
-          i += 2;
-        } else {
-          i++;
-        }
       } else {
         newCronEntries.push(line);
-        if (i + 1 < lines.length && lines[i + 1].trim().startsWith("# ")) {
-          newCronEntries.push(lines[i + 1]);
-          i += 2;
-        } else {
-          i++;
-        }
+        newCronEntries.push(lines[i + 1]);
       }
+      i += 2;
       currentJobIndex++;
       continue;
     }
@@ -559,7 +584,7 @@ export const updateJobInLines = (
       if (
         i + 1 < lines.length &&
         !lines[i + 1].trim().startsWith("#") &&
-        lines[i + 1].trim()
+        isJobLine(lines[i + 1].trim())
       ) {
         if (currentJobIndex === targetJobIndex) {
           const formattedComment = formatCommentWithMetadata(
@@ -582,6 +607,12 @@ export const updateJobInLines = (
         newCronEntries.push(line);
         i++;
       }
+      continue;
+    }
+
+    if (!isJobLine(trimmedLine)) {
+      newCronEntries.push(line);
+      i++;
       continue;
     }
 
