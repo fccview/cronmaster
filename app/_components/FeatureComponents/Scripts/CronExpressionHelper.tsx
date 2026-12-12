@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo } from "react";
 import {
   parseCronExpression,
+  usesNonStandardCronSyntax,
   cronPatterns,
   type CronExplanation,
 } from "@/app/_utils/parser-utils";
@@ -117,6 +118,15 @@ export const CronExpressionHelper = ({
                 )}
               </div>
             </div>
+
+            {usesNonStandardCronSyntax(debouncedValue) && (
+              <div className="flex items-start gap-2">
+                <WarningCircleIcon className="h-3 w-3 text-status-warning mt-0.5 flex-shrink-0" />
+                <p className="flex-1 text-xs text-status-warning">
+                  {t("cronjobs.nonStandardSyntax")}
+                </p>
+              </div>
+            )}
 
             {explanation.isValid && explanation.nextRuns.length > 0 && (
               <div className="flex items-start gap-2">

@@ -14,6 +14,20 @@ const CRONSTRUE_LOCALE_ALIASES: Record<string, string> = {
 export const toCronstrueLocale = (locale?: string) =>
   (locale && CRONSTRUE_LOCALE_ALIASES[locale]) || locale || "en";
 
+const CRON_NAMES = /JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC|SUN|MON|TUE|WED|THU|FRI|SAT/gi;
+const NON_STANDARD_CRON_TOKENS = /[LW#?]/i;
+
+export const usesNonStandardCronSyntax = (expression: string): boolean => {
+  const trimmed = expression.trim();
+  if (!trimmed || trimmed.startsWith("@")) return false;
+
+  return trimmed
+    .split(/\s+/)
+    .some((field) =>
+      NON_STANDARD_CRON_TOKENS.test(field.replace(CRON_NAMES, ""))
+    );
+};
+
 export const parseCronExpression =(expression: string, locale?: string): CronExplanation => {
   try {
     const cleanExpression = expression.trim();
@@ -202,12 +216,6 @@ export const cronPatterns = [
         label: "Monthly on 15th",
         value: "0 0 15 * *",
         description: "Runs once per month on the 15th at 12:00 AM",
-      },
-      {
-        id: "monthlyLastDay",
-        label: "Monthly on Last Day",
-        value: "0 0 L * *",
-        description: "Runs once per month on the last day at 12:00 AM",
       },
       {
         id: "monthly1stAnd15th",
