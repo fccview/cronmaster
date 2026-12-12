@@ -17,6 +17,7 @@ vi.mock("@/app/_utils/crontab-utils", () => ({
   ),
   writeHostCrontabForUser: vi.fn(async (user: string, content: string) => {
     host.writes.push({ user, content });
+    host.crontabs[user] = content;
     return true;
   }),
   getAllTargetUsers: vi.fn(async () => Object.keys(host.crontabs)),
@@ -117,6 +118,24 @@ describe("restoring with the backup id", () => {
     expect(lines[2]).toMatch(/^# id: [a-z0-9]{4}-[a-z0-9]{4}$/);
     expect(lines[3]).toBe("0 4 * * * echo restored");
   });
+
+  it.each([
+    ["different crontab users", "root", "deploy"],
+    ["the same crontab user", "root", "root"],
+  ])(
+    "gives overlapping restores of one backup to %s one job with the backup id",
+    async (_, firstUser, secondUser) => {
+      await Promise.all([
+        addCronJob("0 4 * * *", "echo restored", "", firstUser, false, false, "cccc-3333"),
+        addCronJob("0 4 * * *", "echo restored", "", secondUser, false, false, "cccc-3333"),
+      ]);
+
+      const ids = (await getCronJobs(false)).map((job) => job.id);
+      expect(ids).toHaveLength(4);
+      expect(new Set(ids).size).toBe(4);
+      expect(ids.filter((id) => id === "cccc-3333")).toHaveLength(1);
+    }
+  );
 
   it("still generates a fresh id for brand new jobs", async () => {
     await addCronJob("0 4 * * *", "echo new", "", "root");

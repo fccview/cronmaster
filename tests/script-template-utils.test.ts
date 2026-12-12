@@ -36,4 +36,20 @@ describe("default content for a new script", () => {
       key === "scripts.defaultScriptGreeting" ? "Ciao, l'amico" : "Il tuo script qui";
     expect(defaultScriptContent(t).split("\n")[2]).toBe(`echo 'Ciao, l'\\''amico'`);
   });
+
+  it.each(["\n", "\r\n", "\r"])(
+    "keeps a custom multiline comment commented out with %j line breaks",
+    (lineBreak) => {
+      const t = (key: string) =>
+        key === "scripts.defaultScriptComment"
+          ? `Write your script here${lineBreak}exit 0`
+          : "Hello World";
+      expect(defaultScriptContent(t).split("\n")).toEqual([
+        SCRIPT_SHEBANG,
+        "# Write your script here",
+        "# exit 0",
+        "echo 'Hello World'",
+      ]);
+    }
+  );
 });

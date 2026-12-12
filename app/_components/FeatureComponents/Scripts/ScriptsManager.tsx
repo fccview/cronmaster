@@ -80,18 +80,22 @@ export const ScriptsManager = ({
     }
   }, []);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(createForm));
-    } catch (error) {
-      log.warn("Failed to save draft to localStorage", error);
-    }
-  }, [createForm]);
-
   const isDraft =
     createForm.name.trim() !== "" ||
     createForm.description.trim() !== "" ||
     createForm.content !== defaultFormValues.content;
+
+  useEffect(() => {
+    try {
+      if (isDraft) {
+        localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(createForm));
+      } else {
+        localStorage.removeItem(DRAFT_STORAGE_KEY);
+      }
+    } catch (error) {
+      log.warn("Failed to save draft to localStorage", error);
+    }
+  }, [createForm, isDraft]);
 
   const handleClearDraft = () => {
     setCreateForm(defaultFormValues);

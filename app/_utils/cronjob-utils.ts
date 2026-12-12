@@ -30,10 +30,13 @@ import {
   toSingleLine,
 } from "@/app/_utils/security-utils";
 import { commandFailure, createLogger } from "@/app/_utils/logger";
+import { createLock } from "@/app/_utils/lock-utils";
 
 const log = createLogger("crontab");
 
 const execAsync = promisify(exec);
+
+const serializeJobAdds = createLock();
 
 const INVALID_SCHEDULE = "Invalid cron schedule";
 const INVALID_COMMAND = "Invalid cron command";
@@ -203,36 +206,38 @@ export const addCronJob = async (
   try {
     assertValidJobLine(schedule, command);
     comment = toSingleLine(comment);
-    const jobId = await pickJobId(preferredId);
-    log.debug("Adding job to crontab", { jobId, user, logsEnabled });
+    return await serializeJobAdds(async () => {
+      const jobId = await pickJobId(preferredId);
+      log.debug("Adding job to crontab", { jobId, user, logsEnabled });
 
-    const cronContent = user
-      ? await readUserCrontab(user)
-      : await readCronFiles();
+      const cronContent = user
+        ? await readUserCrontab(user)
+        : await readCronFiles();
 
-    const finalCommand = logsEnabled
-      ? await wrapCommandWithLogger(jobId, unwrapCommand(command), await isDocker())
-      : command;
+      const finalCommand = logsEnabled
+        ? await wrapCommandWithLogger(jobId, unwrapCommand(command), await isDocker())
+        : command;
 
-    const formattedComment = formatCommentWithMetadata(
-      comment,
-      logsEnabled,
-      jobId
-    );
+      const formattedComment = formatCommentWithMetadata(
+        comment,
+        logsEnabled,
+        jobId
+      );
 
-    const cronLine = `${schedule.trim()} ${finalCommand}`;
-    const newEntry = paused
-      ? `# PAUSED: ${formattedComment}\n# ${cronLine}`
-      : `# ${formattedComment}\n${cronLine}`;
+      const cronLine = `${schedule.trim()} ${finalCommand}`;
+      const newEntry = paused
+        ? `# PAUSED: ${formattedComment}\n# ${cronLine}`
+        : `# ${formattedComment}\n${cronLine}`;
 
-    const newCron =
-      cronContent.trim() === ""
-        ? newEntry
-        : await cleanCrontabContent(cronContent.trim() + "\n" + newEntry);
+      const newCron =
+        cronContent.trim() === ""
+          ? newEntry
+          : await cleanCrontabContent(cronContent.trim() + "\n" + newEntry);
 
-    return user
-      ? await writeUserCrontab(user, newCron)
-      : await writeCronFiles(newCron);
+      return user
+        ? await writeUserCrontab(user, newCron)
+        : await writeCronFiles(newCron);
+    });
   } catch (error) {
     log.error("Error adding cron job", error);
     throw error;
