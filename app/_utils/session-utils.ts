@@ -3,6 +3,7 @@ import { existsSync } from "fs";
 import path from "path";
 import crypto from "crypto";
 import { createLogger } from "@/app/_utils/logger";
+import { createLock } from "@/app/_utils/lock-utils";
 
 const log = createLogger("auth:session");
 
@@ -10,25 +11,7 @@ const DATA_DIR = path.join(process.cwd(), "data");
 const SESSIONS_DIR = path.join(DATA_DIR, "sessions");
 const SESSIONS_FILE = path.join(SESSIONS_DIR, "sessions.json");
 
-let fileLock: Promise<void> | null = null;
-
-async function withLock<T>(fn: () => Promise<T>): Promise<T> {
-  while (fileLock) {
-    await fileLock;
-  }
-
-  let resolve: () => void;
-  fileLock = new Promise((r) => {
-    resolve = r;
-  });
-
-  try {
-    return await fn();
-  } finally {
-    resolve!();
-    fileLock = null;
-  }
-}
+const withLock = createLock();
 
 export type AuthType = "password" | "oidc";
 

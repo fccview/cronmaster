@@ -39,6 +39,7 @@ import {
   restoreAllCronJobs,
 } from "@/app/_server/actions/cronjobs";
 import { showToast } from "@/app/_components/GlobalComponents/UIElements/Toast";
+import { actionMessage } from "@/app/_components/FeatureComponents/Cronjobs/helpers";
 import { createLogger } from "@/app/_utils/logger";
 import { useIsHydrated } from "@/app/_hooks/useIsHydrated";
 
@@ -151,7 +152,7 @@ export const CronJobList = ({
       router.refresh();
       loadBackupFiles();
     } else {
-      showToast("error", t("cronjobs.restoreJobFailed"), result.message);
+      showToast("error", t("cronjobs.restoreJobFailed"), actionMessage(result, t));
     }
   };
 

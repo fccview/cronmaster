@@ -136,7 +136,6 @@ export const ScriptModal = ({
               <BashEditor
                 value={form.content}
                 onChange={(value) => onFormChange({ content: value })}
-                placeholder="#!/bin/bash&#10;# Your script here&#10;echo 'Hello World'"
                 className="h-full"
               />
             </div>
