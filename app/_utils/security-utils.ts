@@ -47,6 +47,13 @@ export const isValidCronSchedule = (schedule: unknown): schedule is string => {
   );
 };
 
+const CRON_LINE_BREAKER = /[\r\n\0]/;
+
+export const isValidCronCommand = (command: unknown): command is string =>
+  typeof command === "string" &&
+  command.trim() !== "" &&
+  !CRON_LINE_BREAKER.test(command);
+
 export const toSingleLine = (value: string | null | undefined): string =>
   (value || "").replace(/[\r\n]+/g, " ");
 

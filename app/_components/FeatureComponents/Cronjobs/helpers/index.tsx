@@ -63,6 +63,11 @@ interface HandlerProps {
   };
 }
 
+export const actionMessage = (
+  result: { message: string; messageKey?: string },
+  t: Translate
+): string => (result.messageKey ? t(result.messageKey) : result.message);
+
 export const handleErrorClick = (
   error: JobError,
   setSelectedError: (error: JobError | null) => void,
@@ -200,7 +205,7 @@ export const handleToggleLogging = async (job: CronJob, t: Translate) => {
         t(job.logsEnabled ? "cronjobs.loggingDisabled" : "cronjobs.loggingEnabled")
       );
     } else {
-      showToast("error", t("cronjobs.toggleLoggingFailed"), result.message);
+      showToast("error", t("cronjobs.toggleLoggingFailed"), actionMessage(result, t));
     }
   } catch (error: unknown) {
     log.error("Error toggling logging", error);
@@ -299,7 +304,7 @@ export const handleEditSubmit = async (
       showToast("success", t("cronjobs.jobUpdated"));
     } else {
       reportJobFailure(props, "edit", editingJob.id, t("cronjobs.updateJobFailed"), {
-        message: result.message,
+        message: actionMessage(result, t),
         details: result.details,
       });
     }
@@ -346,7 +351,7 @@ export const handleNewCronSubmit = async (
       });
       showToast("success", t("cronjobs.jobCreated"));
     } else {
-      showToast("error", t("cronjobs.createJobFailed"), result.message);
+      showToast("error", t("cronjobs.createJobFailed"), actionMessage(result, t));
     }
   } catch {
     showToast("error", t("cronjobs.createJobFailed"), t("common.tryAgainLater"));

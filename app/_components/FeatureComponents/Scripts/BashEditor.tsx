@@ -9,11 +9,11 @@ import { useTheme } from 'next-themes';
 import { Button } from "@/app/_components/GlobalComponents/UIElements/Button";
 import { TerminalIcon, CopyIcon, CheckIcon } from "@phosphor-icons/react";
 import { useTranslations } from "next-intl";
+import { defaultScriptContent } from "@/app/_utils/script-template-utils";
 
 interface BashEditorProps {
   value: string;
   onChange: (value: string) => void;
-  placeholder?: string;
   className?: string;
   label?: string;
 }
@@ -21,7 +21,6 @@ interface BashEditorProps {
 export const BashEditor = ({
   value,
   onChange,
-  placeholder = "#!/bin/bash\n# Your bash script here\necho 'Hello World'",
   className = "",
   label,
 }: BashEditorProps) => {
@@ -99,7 +98,7 @@ export const BashEditor = ({
     return true;
   };
 
-  const getInitialDoc = useEffectEvent(() => value || placeholder);
+  const getInitialDoc = useEffectEvent(() => value || defaultScriptContent(t));
   const handleDocChange = useEffectEvent((doc: string) => onChange(doc));
 
   useEffect(() => {

@@ -28,6 +28,7 @@ import { CloneScriptModal } from "@/app/_components/FeatureComponents/Modals/Clo
 import { showToast } from "@/app/_components/GlobalComponents/UIElements/Toast";
 import { useTranslations } from "next-intl";
 import { createLogger } from "@/app/_utils/logger";
+import { defaultScriptContent } from "@/app/_utils/script-template-utils";
 
 const log = createLogger("ui:scripts");
 
@@ -56,7 +57,7 @@ export const ScriptsManager = ({
   const defaultFormValues = {
     name: "",
     description: "",
-    content: "#!/bin/bash\n# Your script here\necho 'Hello World'",
+    content: defaultScriptContent(t),
   };
 
   const [createForm, setCreateForm] = useState(defaultFormValues);
@@ -79,18 +80,22 @@ export const ScriptsManager = ({
     }
   }, []);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(createForm));
-    } catch (error) {
-      log.warn("Failed to save draft to localStorage", error);
-    }
-  }, [createForm]);
-
   const isDraft =
     createForm.name.trim() !== "" ||
     createForm.description.trim() !== "" ||
     createForm.content !== defaultFormValues.content;
+
+  useEffect(() => {
+    try {
+      if (isDraft) {
+        localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(createForm));
+      } else {
+        localStorage.removeItem(DRAFT_STORAGE_KEY);
+      }
+    } catch (error) {
+      log.warn("Failed to save draft to localStorage", error);
+    }
+  }, [createForm, isDraft]);
 
   const handleClearDraft = () => {
     setCreateForm(defaultFormValues);
