@@ -174,17 +174,25 @@ export const getCronJobs = async (
   }
 };
 
-const isJobIdTaken = async (id: string): Promise<boolean> =>
-  (await getAllUsers()).some(({ user, content }) =>
-    parseJobsFromLines(content.split("\n"), user).some((job) => job.id === id)
-  );
+const hasJobId = (content: string, user: string, id: string): boolean =>
+  parseJobsFromLines(content.split("\n"), user).some((job) => job.id === id);
 
-const pickJobId = async (preferredId?: string): Promise<string> => {
+const isJobIdTaken = async (
+  id: string,
+  destination: { user: string; content: string }
+): Promise<boolean> =>
+  hasJobId(destination.content, destination.user, id) ||
+  (await getAllUsers()).some(({ user, content }) => hasJobId(content, user, id));
+
+const pickJobId = async (
+  destination: { user: string; content: string },
+  preferredId?: string
+): Promise<string> => {
   if (!isJobIdFormat(preferredId)) {
     return generateShortUUID();
   }
 
-  if (await isJobIdTaken(preferredId)) {
+  if (await isJobIdTaken(preferredId, destination)) {
     log.info("Job id already in use, restoring with a new one", {
       jobId: preferredId,
     });
@@ -207,12 +215,15 @@ export const addCronJob = async (
     assertValidJobLine(schedule, command);
     comment = toSingleLine(comment);
     return await serializeJobAdds(async () => {
-      const jobId = await pickJobId(preferredId);
-      log.debug("Adding job to crontab", { jobId, user, logsEnabled });
-
       const cronContent = user
         ? await readUserCrontab(user)
         : await readCronFiles();
+
+      const jobId = await pickJobId(
+        { user: user ?? "", content: cronContent },
+        preferredId
+      );
+      log.debug("Adding job to crontab", { jobId, user, logsEnabled });
 
       const finalCommand = logsEnabled
         ? await wrapCommandWithLogger(jobId, unwrapCommand(command), await isDocker())

@@ -3,10 +3,31 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const host = vi.hoisted(() => ({
   crontabs: {} as Record<string, string>,
   writes: [] as Array<{ user: string; content: string }>,
+  docker: true,
+  targetUsers: null as string[] | null,
 }));
 
+vi.mock("child_process", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("child_process")>();
+  const exec = (
+    command: string,
+    callback: (error: Error | null, result: { stdout: string; stderr: string }) => void
+  ) => {
+    const user = command.match(/-u '([^']+)'/)?.[1] ?? "";
+    if (command.startsWith("crontab -l")) {
+      callback(null, { stdout: host.crontabs[user] ?? "", stderr: "" });
+      return;
+    }
+    const content = command.split("\n").slice(1, -1).join("\n");
+    host.writes.push({ user, content });
+    host.crontabs[user] = content;
+    callback(null, { stdout: "", stderr: "" });
+  };
+  return { ...actual, exec };
+});
+
 vi.mock("@/app/_server/actions/global", () => ({
-  isDocker: vi.fn().mockResolvedValue(true),
+  isDocker: vi.fn(async () => host.docker),
   getHostDataPath: vi.fn().mockResolvedValue("/srv/cronmaster/data"),
   getHostScriptsPath: vi.fn(),
 }));
@@ -20,7 +41,7 @@ vi.mock("@/app/_utils/crontab-utils", () => ({
     host.crontabs[user] = content;
     return true;
   }),
-  getAllTargetUsers: vi.fn(async () => Object.keys(host.crontabs)),
+  getAllTargetUsers: vi.fn(async () => host.targetUsers ?? Object.keys(host.crontabs)),
 }));
 
 import { addCronJob, getCronJobs } from "@/app/_utils/cronjob-utils";
@@ -37,6 +58,8 @@ beforeEach(() => {
     deploy: "# deploy | id: bbbb-2222\n*/5 * * * * /srv/deploy.sh",
   };
   host.writes = [];
+  host.docker = true;
+  host.targetUsers = null;
 });
 
 describe("isJobIdFormat", () => {
@@ -95,6 +118,29 @@ describe("restoring with the backup id", () => {
     const [, restored] = writtenIds();
     expect(restored).toMatch(SHORT_ID);
     expect(restored).not.toBe("bbbb-2222");
+  });
+
+  it("uses a new id when the destination crontab has it but is not a target user", async () => {
+    host.docker = false;
+    host.targetUsers = ["root"];
+
+    await addCronJob("0 4 * * *", "echo restored", "", "deploy", false, false, "bbbb-2222");
+
+    expect(host.writes[0].user).toBe("deploy");
+    const ids = writtenIds();
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).toBe("bbbb-2222");
+    expect(ids[1]).toMatch(SHORT_ID);
+    expect(ids[1]).not.toBe("bbbb-2222");
+  });
+
+  it("keeps the backup id for a non target user when nothing uses it", async () => {
+    host.docker = false;
+    host.targetUsers = ["root"];
+
+    await addCronJob("0 4 * * *", "echo restored", "", "deploy", false, false, "cccc-3333");
+
+    expect(writtenIds()).toEqual(["bbbb-2222", "cccc-3333"]);
   });
 
   it("uses a new id when the job is still in the same crontab", async () => {
