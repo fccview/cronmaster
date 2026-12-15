@@ -48,19 +48,37 @@ async function ensureSessionsDir() {
   await mkdir(SESSIONS_DIR, { recursive: true });
 }
 
+const emptyStore = (): SessionStore => Object.create(null);
+
+const findSession = (
+  sessions: SessionStore,
+  sessionId: string
+): Session | undefined =>
+  Object.prototype.hasOwnProperty.call(sessions, sessionId)
+    ? sessions[sessionId]
+    : undefined;
+
+const isExpired = (session: Session, now: Date): boolean => {
+  const expiresAt = new Date(session?.expiresAt);
+  return Number.isNaN(expiresAt.getTime()) || now > expiresAt;
+};
+
 async function loadSessions(): Promise<SessionStore> {
   await ensureSessionsDir();
 
   if (!existsSync(SESSIONS_FILE)) {
-    return {};
+    return emptyStore();
   }
 
   try {
     const content = await readFile(SESSIONS_FILE, "utf-8");
-    return content ? JSON.parse(content) : {};
+    const parsed: unknown = content ? JSON.parse(content) : null;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+      ? Object.assign(emptyStore(), parsed)
+      : emptyStore();
   } catch (error) {
     log.error("Error loading sessions", error);
-    return {};
+    return emptyStore();
   }
 }
 
@@ -109,17 +127,14 @@ export async function validateSession(sessionId: string): Promise<boolean> {
 
   return withLock(async () => {
     const sessions = await loadSessions();
-    const session = sessions[sessionId];
+    const session = findSession(sessions, sessionId);
 
     if (!session) {
       log.debug("Unknown session presented");
       return false;
     }
 
-    const now = new Date();
-    const expiresAt = new Date(session.expiresAt);
-
-    if (now > expiresAt) {
+    if (isExpired(session, new Date())) {
       delete sessions[sessionId];
       await saveSessions(sessions);
       log.info("Session expired", {
@@ -145,7 +160,7 @@ export async function getSession(sessionId: string): Promise<Session | null> {
   }
 
   const sessions = await loadSessions();
-  return sessions[sessionId] || null;
+  return findSession(sessions, sessionId) || null;
 }
 
 export async function deleteSession(sessionId: string): Promise<void> {
@@ -181,8 +196,7 @@ export async function cleanExpiredSessions(): Promise<void> {
     let cleaned = 0;
 
     for (const [sessionId, session] of Object.entries(sessions)) {
-      const expiresAt = new Date(session.expiresAt);
-      if (now > expiresAt) {
+      if (isExpired(session, now)) {
         delete sessions[sessionId];
         cleaned++;
       }
