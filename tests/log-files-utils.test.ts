@@ -14,6 +14,10 @@ import {
   resetLogPruneThrottle,
 } from "@/app/_utils/log-files-utils";
 
+vi.mock("@/app/_utils/host-timezone-utils", () => ({
+  getHostTimeZone: vi.fn(async () => undefined),
+}));
+
 const pad = (n: number) => String(n).padStart(2, "0");
 
 const logName = (date: Date) =>

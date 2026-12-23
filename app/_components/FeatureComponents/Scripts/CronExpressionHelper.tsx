@@ -7,6 +7,12 @@ import {
   cronPatterns,
   type CronExplanation,
 } from "@/app/_utils/parser-utils";
+import { formatRunTime } from "@/app/_utils/wall-clock-utils";
+import {
+  getNextExecutions,
+  type NextExecutions,
+} from "@/app/_server/actions/schedule";
+import { createLogger } from "@/app/_utils/logger";
 import { Button } from "@/app/_components/GlobalComponents/UIElements/Button";
 import { Input } from "@/app/_components/GlobalComponents/FormElements/Input";
 import {
@@ -20,6 +26,8 @@ import {
   MagnifyingGlassIcon,
 } from "@phosphor-icons/react";
 import { useLocale, useTranslations } from "next-intl";
+
+const log = createLogger("ui:jobs");
 
 interface CronExpressionHelperProps {
   value: string;
@@ -41,6 +49,9 @@ export const CronExpressionHelper = ({
   const [showPatternsPanel, setShowPatternsPanel] = useState(false);
   const [debouncedValue, setDebouncedValue] = useState(value);
   const [patternSearch, setPatternSearch] = useState("");
+  const [nextExecutions, setNextExecutions] = useState<
+    (NextExecutions & { expression: string }) | null
+  >(null);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -55,6 +66,31 @@ export const CronExpressionHelper = ({
       debouncedValue ? parseCronExpression(debouncedValue, locale) : null,
     [debouncedValue, locale]
   );
+
+  useEffect(() => {
+    if (!debouncedValue) return;
+    let stale = false;
+
+    getNextExecutions(debouncedValue)
+      .then((result) => {
+        if (!stale) {
+          setNextExecutions(
+            result && { ...result, expression: debouncedValue }
+          );
+        }
+      })
+      .catch((error: unknown) => {
+        log.warn("Could not load next executions", error);
+        if (!stale) setNextExecutions(null);
+      });
+
+    return () => {
+      stale = true;
+    };
+  }, [debouncedValue]);
+
+  const upcoming =
+    nextExecutions?.expression === debouncedValue ? nextExecutions : null;
 
   const handlePatternSelect = (pattern: string) => {
     onChange(pattern);
@@ -128,17 +164,17 @@ export const CronExpressionHelper = ({
               </div>
             )}
 
-            {explanation.isValid && explanation.nextRuns.length > 0 && (
+            {explanation.isValid && upcoming && (
               <div className="flex items-start gap-2">
                 <Calendar className="h-3 w-3 text-status-info mt-0.5 flex-shrink-0" />
                 <div className="flex-1">
                   <p className="text-xs text-muted-foreground mb-1">
-                    {t("cronjobs.nextExecutions")}
+                    {t("cronjobs.nextExecutions")} {upcoming.timeZone}
                   </p>
                   <div className="space-y-0.5">
-                    {explanation.nextRuns.slice(0, 3).map((time, index) => (
-                      <p key={index} className="text-xs text-muted-foreground">
-                        {time}
+                    {upcoming.runs.map((run) => (
+                      <p key={run} className="text-xs text-muted-foreground">
+                        {formatRunTime(run, upcoming.timeZone, locale)}
                       </p>
                     ))}
                   </div>
