@@ -65,6 +65,7 @@ export const CreateTaskModal = ({
               onChange={(value) => onFormChange({ schedule: value })}
               placeholder="* * * * *"
               showPatterns={true}
+              isActive={isOpen}
             />
           </div>
 

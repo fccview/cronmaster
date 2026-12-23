@@ -43,4 +43,6 @@ export const GET_TARGET_USER = `getent passwd | grep ":/home/" | head -1 | cut -
 
 export const GET_DOCKER_SOCKET_OWNER = 'stat -c "%U" /var/run/docker.sock';
 
+export const READ_HOST_TIME_ZONE = `if [ -f /etc/localtime ]; then zone="$(head -n 1 /etc/timezone 2>/dev/null)"; cmp -s /etc/localtime "/usr/share/zoneinfo/$zone" 2>/dev/null || zone=; printf '%s\\n' "$(readlink -f /etc/localtime)" "$zone" "$(unset TZ; date +%z)"; fi`;
+
 export const READ_CRONTABS_DIRECTORY = `ls /var/spool/cron/crontabs/ 2>/dev/null || echo ''`;

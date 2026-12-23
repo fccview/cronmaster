@@ -177,7 +177,7 @@
         "invalidExpression": "无效的表达式",
         "nonStandardSyntax": "L、W、# 和 ? 不是标准的 cron 语法。大多数主机上的 cron 守护进程会拒绝此任务或静默跳过它。",
         "invalidCommand": "命令必须写在一行内。换行会把它拆分成多条 cron 行。",
-        "nextExecutions": "下次执行时间：",
+        "nextExecutions": "下次执行时间（{timeZone}）：",
         "quickPatterns": "快捷模板",
         "searchPatterns": "搜索模板...",
         "noPatternsFound": "未找到与“{query}”相关的模板"

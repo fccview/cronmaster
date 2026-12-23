@@ -177,7 +177,7 @@
         "invalidExpression": "Invalid Expression",
         "nonStandardSyntax": "L, W, # and ? are not standard cron syntax. Most host cron daemons will refuse this job or silently skip it.",
         "invalidCommand": "The command must fit on one line. A line break would split it into separate cron lines.",
-        "nextExecutions": "Next executions:",
+        "nextExecutions": "Next executions ({timeZone}):",
         "quickPatterns": "Quick Patterns",
         "searchPatterns": "Search patterns...",
         "noPatternsFound": "No patterns found for \"{query}\""

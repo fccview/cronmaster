@@ -177,7 +177,7 @@
         "invalidExpression": "Espressione non valida",
         "nonStandardSyntax": "L, W, # e ? non fanno parte della sintassi cron standard. La maggior parte dei demoni cron dell'host rifiuterà questa operazione o la salterà senza avvisare.",
         "invalidCommand": "Il comando deve stare su una sola riga. Un a capo lo dividerebbe in più righe cron.",
-        "nextExecutions": "Prossime esecuzioni:",
+        "nextExecutions": "Prossime esecuzioni ({timeZone}):",
         "quickPatterns": "Modelli Rapidi",
         "searchPatterns": "Cerca modelli...",
         "noPatternsFound": "Nessun modello trovato per \"{query}\""
