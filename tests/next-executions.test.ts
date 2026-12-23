@@ -89,7 +89,11 @@ describe("next runs", () => {
     expect(runs("5-59/10 * * * *", "2027-01-01T00:00:00Z", "UTC")[0]).toBe(
       "2027-01-01T00:05Z"
     );
-    expect(runs("*/10 * * * mon-fri/2", "2027-01-01T00:00:00Z", "UTC")).toHaveLength(3);
+    expect(runs("0 9 * * mon-fri/2", "2027-01-04T12:00:00Z", "UTC")).toEqual([
+      "2027-01-06T09:00Z",
+      "2027-01-08T09:00Z",
+      "2027-01-11T09:00Z",
+    ]);
   });
 
   it.each([

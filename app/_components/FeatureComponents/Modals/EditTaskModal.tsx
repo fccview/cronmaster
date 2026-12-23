@@ -52,6 +52,7 @@ export const EditTaskModal = ({
             onChange={(value) => onFormChange({ schedule: value })}
             placeholder="* * * * *"
             showPatterns={true}
+            isActive={isOpen}
           />
         </div>
 

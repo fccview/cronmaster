@@ -8,6 +8,7 @@ import {
   type CronExplanation,
 } from "@/app/_utils/parser-utils";
 import { formatRunTime } from "@/app/_utils/wall-clock-utils";
+import { scheduleRefresh } from "@/app/_utils/refresh-utils";
 import {
   getNextExecutions,
   type NextExecutions,
@@ -29,14 +30,13 @@ import { useLocale, useTranslations } from "next-intl";
 
 const log = createLogger("ui:jobs");
 
-const MIN_REFRESH_MS = 30_000;
-
 interface CronExpressionHelperProps {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
   className?: string;
   showPatterns?: boolean;
+  isActive: boolean;
 }
 
 export const CronExpressionHelper = ({
@@ -45,6 +45,7 @@ export const CronExpressionHelper = ({
   placeholder = "* * * * *",
   className = "",
   showPatterns = true,
+  isActive,
 }: CronExpressionHelperProps) => {
   const locale = useLocale();
   const t = useTranslations();
@@ -71,7 +72,7 @@ export const CronExpressionHelper = ({
   );
 
   useEffect(() => {
-    if (!debouncedValue) return;
+    if (!isActive || !debouncedValue) return;
     let stale = false;
 
     getNextExecutions(debouncedValue)
@@ -90,21 +91,19 @@ export const CronExpressionHelper = ({
     return () => {
       stale = true;
     };
-  }, [debouncedValue, refreshCount]);
+  }, [debouncedValue, refreshCount, isActive]);
 
   const upcoming =
     nextExecutions?.expression === debouncedValue ? nextExecutions : null;
   const firstRun = upcoming?.runs[0];
 
   useEffect(() => {
-    if (!firstRun) return;
-    const timer = setTimeout(
-      () => setRefreshCount((count) => count + 1),
-      Math.max(Date.parse(firstRun) - Date.now(), MIN_REFRESH_MS)
-    );
+    if (!isActive || !firstRun) return;
 
-    return () => clearTimeout(timer);
-  }, [firstRun, refreshCount]);
+    return scheduleRefresh(firstRun, () =>
+      setRefreshCount((count) => count + 1)
+    );
+  }, [firstRun, refreshCount, isActive]);
 
   const handlePatternSelect = (pattern: string) => {
     onChange(pattern);
