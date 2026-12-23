@@ -53,6 +53,16 @@ environment:
 - LOCALE=en # or any locale code (supports custom translations in ./data/translations/)
 ```
 
+#### Time Zone
+
+```yaml
+- TZ=Europe/London # use the same zone as your host
+```
+
+Set `TZ` to the same zone as your host. It sets the zone used inside the container, for example by `date` and when Cr\*nMaster reads the timestamps of job logs.
+
+`TZ` does not change when jobs run. Your host's cron runs them, on your host's clock.
+
 #### Logging Configuration
 
 ```yaml
