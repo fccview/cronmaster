@@ -4,6 +4,8 @@ import type { Stats } from "fs";
 import { DATA_DIR } from "../_consts/file";
 import { createLogger } from "./logger";
 import { parseExitCode } from "./log-format-utils";
+import { getHostTimeZone } from "./host-timezone-utils";
+import { wallClockToDate } from "./wall-clock-utils";
 
 const log = createLogger("logs");
 
@@ -52,7 +54,10 @@ export const getJobLogDir = (logFolderName: string): string =>
 const isUsableDate = (date: Date | null | undefined): date is Date =>
   date instanceof Date && !isNaN(date.getTime()) && date.getTime() > 0;
 
-export const parseLogFilenameDate = (filename: string): Date | null => {
+export const parseLogFilenameDate = (
+  filename: string,
+  timeZone?: string
+): Date | null => {
   const match = path.basename(filename).match(LOG_FILENAME_PATTERN);
   if (!match) {
     return null;
@@ -66,20 +71,24 @@ export const parseLogFilenameDate = (filename: string): Date | null => {
     return null;
   }
 
-  const date = new Date(year, month - 1, day, hour, minute, second);
+  const wallClock = Date.UTC(year, month - 1, day, hour, minute, second);
+  const calendar = new Date(wallClock);
 
-  if (date.getMonth() !== month - 1 || date.getDate() !== day) {
+  if (calendar.getUTCMonth() !== month - 1 || calendar.getUTCDate() !== day) {
     return null;
   }
 
-  return date;
+  return timeZone
+    ? wallClockToDate(wallClock, timeZone)
+    : new Date(year, month - 1, day, hour, minute, second);
 };
 
 export const getLogFileDate = (
   filename: string,
-  stats?: { mtime?: Date } | null
+  stats?: { mtime?: Date } | null,
+  timeZone?: string
 ): Date => {
-  const fromName = parseLogFilenameDate(filename);
+  const fromName = parseLogFilenameDate(filename, timeZone);
   if (fromName) {
     return fromName;
   }
@@ -96,7 +105,8 @@ export const isLogFileFromRun = (
   filename: string,
   stats: { mtime?: Date } | null | undefined,
   runStart: Date,
-  toleranceMs: number = 5000
+  toleranceMs: number = 5000,
+  timeZone?: string
 ): boolean => {
   const threshold = runStart.getTime() - toleranceMs;
   const mtime = stats?.mtime;
@@ -105,7 +115,7 @@ export const isLogFileFromRun = (
     return mtime.getTime() >= threshold;
   }
 
-  const fromName = parseLogFilenameDate(filename);
+  const fromName = parseLogFilenameDate(filename, timeZone);
   return fromName !== null && fromName.getTime() >= threshold;
 };
 
@@ -141,12 +151,21 @@ export const findRunLogFile = async (
     .filter((name) => name.endsWith(".log"))
     .sort()
     .reverse();
+  const timeZone = await getHostTimeZone();
 
   for (const name of candidates) {
     const fullPath = path.join(logDir, name);
     try {
       const stats = await stat(fullPath);
-      if (isLogFileFromRun(name, stats, runStart, RUN_LOG_TOLERANCE_MS)) {
+      if (
+        isLogFileFromRun(
+          name,
+          stats,
+          runStart,
+          RUN_LOG_TOLERANCE_MS,
+          timeZone
+        )
+      ) {
         return { name, fullPath, stats };
       }
     } catch (error) {
@@ -180,6 +199,7 @@ export const listLogFiles = async (logDir: string): Promise<LogFileInfo[]> => {
     return [];
   }
 
+  const timeZone = await getHostTimeZone();
   const files: LogFileInfo[] = [];
   for (const name of names.filter((f) => f.endsWith(".log"))) {
     const fullPath = path.join(logDir, name);
@@ -189,7 +209,7 @@ export const listLogFiles = async (logDir: string): Promise<LogFileInfo[]> => {
         name,
         fullPath,
         size: stats.size,
-        date: getLogFileDate(name, stats),
+        date: getLogFileDate(name, stats, timeZone),
       });
     } catch (error) {
       log.warn(`Could not stat log file ${fullPath}`, error);

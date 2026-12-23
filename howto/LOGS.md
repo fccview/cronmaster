@@ -71,7 +71,7 @@ Logs are automatically cleaned up to prevent disk space issues:
 
 A log's age comes from its filename timestamp. Files without a timestamped name fall back to their modification time. File creation time is never used, because filesystems such as NFS, CIFS and some overlay setups report it as missing, which used to make fresh logs look decades old and get deleted on refresh.
 
-The filename timestamp uses the host's local time. If the container runs in a different timezone, ages can be off by that many hours, which only matters for logs right at the age limit.
+The filename timestamp uses the host's local time, and Cr\*nMaster reads it in the host's time zone. If it can't tell what that zone is, it reads it in the zone of the app (`TZ` in Docker), and ages can be off by the difference between the two, which only matters for logs right at the age limit.
 
 ## Docker Considerations
 

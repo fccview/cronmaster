@@ -2,7 +2,6 @@ import cronstrue from 'cronstrue/i18n';
 
 export interface CronExplanation {
   humanReadable: string;
-  nextRuns: string[];
   isValid: boolean;
   error?: string;
 }
@@ -35,7 +34,6 @@ export const parseCronExpression =(expression: string, locale?: string): CronExp
     if (!cleanExpression) {
       return {
         humanReadable: "No expression provided",
-        nextRuns: [],
         isValid: false,
         error: "Please enter a cron expression",
       };
@@ -49,13 +47,11 @@ export const parseCronExpression =(expression: string, locale?: string): CronExp
 
     return {
       humanReadable,
-      nextRuns: [],
       isValid: true,
     };
   } catch (error) {
     return {
       humanReadable: "Invalid cron expression",
-      nextRuns: [],
       isValid: false,
       error: error instanceof Error ? error.message : "Unknown error",
     };

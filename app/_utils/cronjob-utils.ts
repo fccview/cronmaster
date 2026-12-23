@@ -116,7 +116,7 @@ export const writeUserCrontab = async (
   }
 };
 
-const getAllUsers = async (): Promise<{ user: string; content: string }[]> => {
+export const readAllCrontabs = async (): Promise<{ user: string; content: string }[]> => {
   if (await isDocker()) {
     return await readAllHostCrontabs();
   }
@@ -140,7 +140,7 @@ export const getCronJobs = async (
   includeLogErrors: boolean = true
 ): Promise<CronJob[]> => {
   try {
-    const userCrontabs = await getAllUsers();
+    const userCrontabs = await readAllCrontabs();
     let allJobs: CronJob[] = [];
 
     for (const { user, content } of userCrontabs) {
@@ -182,7 +182,7 @@ const isJobIdTaken = async (
   destination: { user: string; content: string }
 ): Promise<boolean> =>
   hasJobId(destination.content, destination.user, id) ||
-  (await getAllUsers()).some(({ user, content }) => hasJobId(content, user, id));
+  (await readAllCrontabs()).some(({ user, content }) => hasJobId(content, user, id));
 
 const pickJobId = async (
   destination: { user: string; content: string },
