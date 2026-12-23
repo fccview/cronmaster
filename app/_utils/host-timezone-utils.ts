@@ -32,7 +32,8 @@ export const parseHostTimeZone = (
   try {
     const offset = formatOffset(getZoneOffsetMs(now.getTime(), timeZone));
     return offset === hostOffset ? timeZone : undefined;
-  } catch {
+  } catch (error) {
+    log.debug("The host names a time zone this app does not know", error);
     return undefined;
   }
 };

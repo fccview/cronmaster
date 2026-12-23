@@ -21,6 +21,7 @@ const SHORTCUTS = new Map([
 ]);
 
 const PLAIN_FIELD = /^[0-9*,/-]+$/;
+const STEP_AFTER_ONE_VALUE = /(^|,)\d+\//;
 const MONTH_NAMES = /JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC/gi;
 const DAY_NAMES = /SUN|MON|TUE|WED|THU|FRI|SAT/gi;
 const NAMES_BY_FIELD = [null, null, null, MONTH_NAMES, DAY_NAMES];
@@ -34,7 +35,8 @@ const toScheduleFields = (expression: string): string[] | null => {
 
   const isPlain = fields.every((field, index) => {
     const names = NAMES_BY_FIELD[index];
-    return PLAIN_FIELD.test(names ? field.replace(names, "1") : field);
+    const numeric = names ? field.replace(names, "1") : field;
+    return PLAIN_FIELD.test(numeric) && !STEP_AFTER_ONE_VALUE.test(numeric);
   });
   if (!isPlain) return null;
 
@@ -68,10 +70,13 @@ export const getNextRuns = (
     const runs: number[] = [];
 
     for (let step = 0; step < MAX_STEPS; step++) {
-      const instants = getWallClockInstants(
-        wallClockSchedule.next().getTime(),
-        timeZone
-      );
+      const wallClock = wallClockSchedule.next().getTime();
+      const instants = getWallClockInstants(wallClock, timeZone);
+      const isSkippedByClocks = instants.length === 0 && wallClock > wallNow;
+      if (isSkippedByClocks && !runsTwiceWhenClocksGoBack) {
+        if (runs.length >= NEXT_RUNS_COUNT) break;
+        return [];
+      }
       if (runs.length >= NEXT_RUNS_COUNT && instants[0] > runs[NEXT_RUNS_COUNT - 1]) {
         break;
       }

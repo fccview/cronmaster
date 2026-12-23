@@ -5,7 +5,7 @@ import { getHostTimeZone } from "@/app/_utils/host-timezone-utils";
 import { getNextRuns } from "@/app/_utils/next-runs-utils";
 import { readAllCrontabs } from "@/app/_utils/cronjob-utils";
 
-const CRON_TZ_LINE = /^\s*CRON_TZ\s*=/m;
+const CRON_TZ_LINE = /^\s*(["']?)CRON_TZ\1\s*=/m;
 
 export interface NextExecutions {
   timeZone: string;

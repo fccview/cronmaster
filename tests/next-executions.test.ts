@@ -37,15 +37,24 @@ describe("next runs", () => {
     ).toEqual(["2027-01-01T14:00Z", "2027-01-02T14:00Z", "2027-01-03T14:00Z"]);
   });
 
-  it("skips a time that does not exist when clocks go forward", () => {
-    expect(runs("30 1 * * *", "2027-03-27T12:00:00Z")).toEqual([
+  it("lists nothing when a fixed time is skipped by the clocks", () => {
+    expect(runs("30 1 * * *", "2027-03-27T12:00:00Z")).toEqual([]);
+    expect(
+      runs("30 2 * * *", "2027-03-13T12:00:00Z", "America/New_York")
+    ).toEqual([]);
+    expect(runs("30 1 * * *", "2027-03-28T12:00:00Z")).toEqual([
       "2027-03-29T00:30Z",
       "2027-03-30T00:30Z",
       "2027-03-31T00:30Z",
     ]);
-    expect(
-      runs("30 2 * * *", "2027-03-13T12:00:00Z", "America/New_York")[0]
-    ).toBe("2027-03-15T06:30Z");
+  });
+
+  it("keeps wildcard jobs listed around the skipped hour", () => {
+    expect(runs("*/30 * * * *", "2027-03-28T00:45:00Z")).toEqual([
+      "2027-03-28T01:00Z",
+      "2027-03-28T01:30Z",
+      "2027-03-28T02:00Z",
+    ]);
   });
 
   it("lists a fixed time once when clocks go back", () => {
@@ -72,8 +81,15 @@ describe("next runs", () => {
 
   it("follows half hour daylight saving", () => {
     expect(
-      runs("15 2 * * *", "2027-10-02T00:00:00Z", "Australia/Lord_Howe")[0]
+      runs("15 2 * * *", "2027-10-03T12:00:00Z", "Australia/Lord_Howe")[0]
     ).toBe("2027-10-03T15:15Z");
+  });
+
+  it("keeps steps over a star or a range", () => {
+    expect(runs("5-59/10 * * * *", "2027-01-01T00:00:00Z", "UTC")[0]).toBe(
+      "2027-01-01T00:05Z"
+    );
+    expect(runs("*/10 * * * mon-fri/2", "2027-01-01T00:00:00Z", "UTC")).toHaveLength(3);
   });
 
   it.each([
@@ -108,6 +124,11 @@ describe("next runs", () => {
     "60 * * * *",
     "0 0 30 2 *",
     "*/0 * * * *",
+    "5/10 * * * *",
+    "1,5/10 * * * *",
+    "0 5/2 * * *",
+    "0 0 * * mon/2",
+    "0 0 * jan/3 *",
     "0 0 L * *",
     "0 0 15W * *",
     "0 0 * * 5#2",
@@ -171,9 +192,11 @@ describe("getNextExecutions", () => {
   });
 
   it("returns nothing when a crontab moves its own zone", async () => {
-    auth.crontab = "  CRON_TZ = Asia/Tokyo\n0 9 * * * /bin/true\n";
+    for (const name of ["CRON_TZ", '"CRON_TZ"', "'CRON_TZ'"]) {
+      auth.crontab = `  ${name} = Asia/Tokyo\n0 9 * * * /bin/true\n`;
 
-    expect(await getNextExecutions("* * * * *")).toBeNull();
+      expect(await getNextExecutions("* * * * *")).toBeNull();
+    }
   });
 
   it("refuses a caller who is not signed in", async () => {

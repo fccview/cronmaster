@@ -177,7 +177,7 @@
         "invalidExpression": "Ungültiger Ausdruck",
         "nonStandardSyntax": "L, W, # und ? gehören nicht zur Standard-Cron-Syntax. Die meisten Cron-Dienste auf dem Host lehnen diesen Cron-Job ab oder überspringen ihn stillschweigend.",
         "invalidCommand": "Der Befehl muss in eine Zeile passen. Ein Zeilenumbruch würde ihn in mehrere Cron-Zeilen aufteilen.",
-        "nextExecutions": "Nächste Ausführungen:",
+        "nextExecutions": "Nächste Ausführungen ({timeZone}):",
         "quickPatterns": "Schnellauswahl",
         "searchPatterns": "Muster durchsuchen...",
         "noPatternsFound": "Keine Muster für \"{query}\" gefunden"

@@ -29,6 +29,8 @@ import { useLocale, useTranslations } from "next-intl";
 
 const log = createLogger("ui:jobs");
 
+const MIN_REFRESH_MS = 30_000;
+
 interface CronExpressionHelperProps {
   value: string;
   onChange: (value: string) => void;
@@ -52,6 +54,7 @@ export const CronExpressionHelper = ({
   const [nextExecutions, setNextExecutions] = useState<
     (NextExecutions & { expression: string }) | null
   >(null);
+  const [refreshCount, setRefreshCount] = useState(0);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -87,10 +90,21 @@ export const CronExpressionHelper = ({
     return () => {
       stale = true;
     };
-  }, [debouncedValue]);
+  }, [debouncedValue, refreshCount]);
 
   const upcoming =
     nextExecutions?.expression === debouncedValue ? nextExecutions : null;
+  const firstRun = upcoming?.runs[0];
+
+  useEffect(() => {
+    if (!firstRun) return;
+    const timer = setTimeout(
+      () => setRefreshCount((count) => count + 1),
+      Math.max(Date.parse(firstRun) - Date.now(), MIN_REFRESH_MS)
+    );
+
+    return () => clearTimeout(timer);
+  }, [firstRun, refreshCount]);
 
   const handlePatternSelect = (pattern: string) => {
     onChange(pattern);
@@ -169,7 +183,9 @@ export const CronExpressionHelper = ({
                 <Calendar className="h-3 w-3 text-status-info mt-0.5 flex-shrink-0" />
                 <div className="flex-1">
                   <p className="text-xs text-muted-foreground mb-1">
-                    {t("cronjobs.nextExecutions")} {upcoming.timeZone}
+                    {t("cronjobs.nextExecutions", {
+                      timeZone: upcoming.timeZone,
+                    })}
                   </p>
                   <div className="space-y-0.5">
                     {upcoming.runs.map((run) => (

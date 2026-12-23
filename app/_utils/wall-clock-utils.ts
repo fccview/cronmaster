@@ -1,3 +1,7 @@
+import { createLogger } from "./logger";
+
+const log = createLogger("system:timezone");
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const formatters = new Map<string, Intl.DateTimeFormat>();
@@ -79,7 +83,9 @@ export const formatRunTime = (
   for (const candidate of [locale, undefined]) {
     try {
       return new Date(isoDate).toLocaleString(candidate, options);
-    } catch {}
+    } catch (error) {
+      log.debug("Could not format a run time", error);
+    }
   }
 
   return null;

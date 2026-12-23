@@ -177,7 +177,7 @@
         "invalidExpression": "Expression invalide",
         "nonStandardSyntax": "L, W, # et ? ne font pas partie de la syntaxe cron standard. La plupart des démons cron de l'hôte refuseront cette tâche ou l'ignoreront sans prévenir.",
         "invalidCommand": "La commande doit tenir sur une seule ligne. Un saut de ligne la découperait en plusieurs lignes cron.",
-        "nextExecutions": "Prochaines exécutions :",
+        "nextExecutions": "Prochaines exécutions ({timeZone}) :",
         "quickPatterns": "Modèles rapides",
         "searchPatterns": "Rechercher des modèles...",
         "noPatternsFound": "Aucun modèle trouvé pour « {query} »"

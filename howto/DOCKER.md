@@ -61,7 +61,7 @@ environment:
 
 Set `TZ` to the same zone as your host. It sets the zone used inside the container, for example by `date`.
 
-Cr\*nMaster reads your host's time zone from `/etc/localtime` when it first needs it, and uses it for the timestamps of job logs and for the next executions shown under a schedule. If it can't tell what the zone is, log timestamps are read in the container's zone, which `TZ` sets, and next executions are hidden. They are also hidden when a crontab has a `CRON_TZ` line. A `TZ` line in a crontab changes the zone the log wrapper stamps file names in, and Cr\*nMaster does not follow it, so those log ages can be off by the difference.
+Cr\*nMaster reads your host's time zone from `/etc/localtime` when it first needs it, and uses it for the timestamps of job logs and for the next executions shown under a schedule. If it can't tell what the zone is, log timestamps are read in the container's zone, which `TZ` sets, and next executions are hidden. They are also hidden when a crontab has a `CRON_TZ` line, and when a job with a fixed time would land in the hour the clocks skip, because cron daemons disagree about running it. A `TZ` line in a crontab changes the zone the log wrapper stamps file names in, and Cr\*nMaster does not follow it, so those log ages can be off by the difference.
 
 `TZ` does not change when jobs run. Your host's cron runs them, on your host's clock.
 
