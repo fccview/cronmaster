@@ -13,6 +13,7 @@
   - [Local Development](#local-development)
   - [Environment Variables](howto/ENV_VARIABLES.md)
   - [System Logging](howto/LOGGING.md)
+  - [Failure and Missed-Run Alerts](howto/MONITORING.md)
 - [Authentication](#authentication)
 - [Usage](#usage)
   - [Viewing System Information](#viewing-system-information)
