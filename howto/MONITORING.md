@@ -1,0 +1,43 @@
+# Get Alerted When a Job Fails or Stops Running
+
+With logging enabled, Cr*nMaster shows you what happened when a job ran. It does not tell you when a job failed at
+3am, or when it stopped running at all (a broken crontab, a cron daemon that is not running, a host that never came
+back after a reboot).
+
+For failures alone, you can add a notification to your own log wrapper (`./data/cron-log-wrapper.sh`, see
+[LOGS.md](LOGS.md)). A wrapper only runs when the job runs, though, so it cannot tell you about a run that never
+happened. A heartbeat monitor covers both. The job pings a URL when it finishes, and the monitor alerts you when the
+ping says it failed, or when no ping arrives on time. No change to Cr*nMaster is needed.
+
+## 1. Create a check
+
+Create a check whose period matches the job's schedule in any Healthchecks-compatible service, for example
+[healthchecks.io](https://healthchecks.io), a self-hosted [Healthchecks](https://github.com/healthchecks/healthchecks)
+instance, or [Heartbell](https://heartbell.dev). You get a ping URL such as
+`https://hc-ping.com/your-uuid`.
+
+## 2. Wrap the job in a script
+
+In **Scripts**, create a script like this and point the cron job at it:
+
+```bash
+#!/bin/bash
+PING_URL="https://hc-ping.com/your-uuid"
+
+curl -fsS -m 10 --retry 3 -o /dev/null "$PING_URL/start" || true
+
+/path/to/your/backup.sh
+rc=$?
+
+curl -fsS -m 10 --retry 3 -o /dev/null "$PING_URL/$rc" || true
+exit $rc
+```
+
+- `/start` lets the monitor measure how long the job takes and notice a run that hangs.
+- `$PING_URL/$rc` sends the exit code: `0` is a success, anything else is reported as a failure.
+- `|| true` keeps a monitoring outage from failing your job, and `exit $rc` keeps the real exit code, so
+  [execution logs](LOGS.md) still mark a failed run as failed.
+- The script runs where the job runs, so `curl` has to be installed there.
+
+Treat the ping URL like a password: anyone who has it can send pings to your check. Keep it in the script rather than in the
+cron job's command, so it does not show up in the job list.
