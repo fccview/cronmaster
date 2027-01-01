@@ -28,29 +28,34 @@ In **Scripts**, create a script like this and point the cron job at it:
 ```bash
 #!/bin/bash
 PING_URL="https://hc-ping.com/your-uuid"
+# One lock file per job: a fixed absolute path the job's user can write to
+LOCK_FILE="/path/to/locks/backup.lock"
 
-# One lock file per job, in a directory the job's user can write to
-exec 9>"$HOME/.backup.lock" || exit 1
+exec 9>"$LOCK_FILE" || exit 1
 flock -n 9
 lock=$?
 if [ "$lock" -eq 1 ]; then echo "Previous run still going, skipped"; exit 0; fi
 [ "$lock" -eq 0 ] || exit 1
 
-curl -fsS -m 10 --retry 3 -o /dev/null "$PING_URL/start" || true
+curl -fsS -m 5 --retry 2 -o /dev/null "$PING_URL/start" || true
 
 /path/to/your/backup.sh 9>&-
 rc=$?
 
-curl -fsS -m 10 --retry 3 -o /dev/null "$PING_URL/$rc" || true
+curl -fsS -m 5 --retry 2 -o /dev/null "$PING_URL/$rc" || true
 exit $rc
 ```
 
 - `/start` lets the monitor measure how long the job takes and notice a run that hangs.
 - `flock` skips a run while the previous one is still going, so a later run's success ping cannot clear a hung run's
   `/start`. A skipped run sends no ping and logs why. Give each job its own lock file, or two jobs block each other.
+  Use a fixed path rather than `$HOME`: a crontab can set its own `HOME`, and a manual run from the job list starts
+  a login shell, so the two could end up with different lock files.
   If the lock file cannot be opened or `flock` is missing (it comes with util-linux on Linux), the script fails
   instead of running unguarded. `9>&-` keeps background processes started by the job from holding the lock.
 - `$PING_URL/$rc` sends the exit code: `0` is a success, anything else is reported as a failure.
+- The lock is held through both pings, so a slow monitor adds up to about 20 seconds per ping (`-m 5 --retry 2`).
+  That time plus the job's runtime has to fit in the schedule interval, or runs get skipped.
 - `|| true` keeps a monitoring outage from failing your job, and `exit $rc` keeps the real exit code, so
   [execution logs](LOGS.md) still mark a failed run as failed.
 - The script runs where the job runs, so `curl` has to be installed there.
@@ -59,7 +64,7 @@ Treat the ping URL like a password: anyone who has it can send pings to your che
 cron job's command, so it does not show up in the job list. On a host shared with other users, the script file may be
 readable by them and the URL shows in `curl`'s arguments while a ping runs; there, read the URL from a file only the
 job's user can read (`chmod 600`) and pass it to curl on stdin for both pings, for example
-`printf 'url = "%s/%s"\n' "$(cat "$HOME/.ping-url")" "$rc" | curl -fsS -m 10 --retry 3 -o /dev/null -K -`
+`printf 'url = "%s/%s"\n' "$(cat "$HOME/.ping-url")" "$rc" | curl -fsS -m 5 --retry 2 -o /dev/null -K -`
 (with `start` in place of `"$rc"` for the first ping).
 
 ## 3. Test it
