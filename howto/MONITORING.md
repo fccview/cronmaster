@@ -11,10 +11,15 @@ ping says it failed, or when no ping arrives on time. No change to Cr*nMaster is
 
 ## 1. Create a check
 
-Create a check whose period matches the job's schedule in any Healthchecks-compatible service, for example
+Create a check in any Healthchecks-compatible service, for example
 [healthchecks.io](https://healthchecks.io), a self-hosted [Healthchecks](https://github.com/healthchecks/healthchecks)
-instance, or [Heartbell](https://heartbell.dev). You get a ping URL such as
-`https://hc-ping.com/your-uuid`.
+instance (on a different machine than the jobs it watches, or a host outage silences both), or
+[Heartbell](https://heartbell.dev). You get a ping URL such as `https://hc-ping.com/your-uuid`.
+
+- Use the job's cron expression and time zone if the service supports them. A fixed period cannot follow every
+  schedule: a weekday job with a one-day period alerts on the weekend.
+- Set the grace time longer than the job's longest run. After `/start`, the grace time is how long the job may take
+  before the run counts as failed.
 
 ## 2. Wrap the job in a script
 
@@ -40,4 +45,14 @@ exit $rc
 - The script runs where the job runs, so `curl` has to be installed there.
 
 Treat the ping URL like a password: anyone who has it can send pings to your check. Keep it in the script rather than in the
-cron job's command, so it does not show up in the job list.
+cron job's command, so it does not show up in the job list. On a host shared with other users, the script file may be
+readable by them and the URL shows in `curl`'s arguments while a ping runs; there, read the URL from a file only the
+job's user can read (`chmod 600`) and pass it to curl on stdin for both pings, for example
+`printf 'url = "%s/%s"\n' "$(cat "$HOME/.ping-url")" "$rc" | curl -fsS -m 10 --retry 3 -o /dev/null -K -`
+(with `start` in place of `"$rc"` for the first ping).
+
+## 3. Test it
+
+A new check does not alert until its first ping. Run the script once from
+**Scripts** and confirm that the check turns green, send a test notification from the monitoring service, and after
+the next scheduled run confirm that a ping arrived: a manual run does not prove that cron runs the job.
