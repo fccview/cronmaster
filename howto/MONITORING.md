@@ -29,12 +29,16 @@ In **Scripts**, create a script like this and point the cron job at it:
 #!/bin/bash
 PING_URL="https://hc-ping.com/your-uuid"
 
-exec 9>"$HOME/.backup.lock"
-flock -n 9 || exit 0
+# One lock file per job, in a directory the job's user can write to
+exec 9>"$HOME/.backup.lock" || exit 1
+flock -n 9
+lock=$?
+if [ "$lock" -eq 1 ]; then echo "Previous run still going, skipped"; exit 0; fi
+[ "$lock" -eq 0 ] || exit 1
 
 curl -fsS -m 10 --retry 3 -o /dev/null "$PING_URL/start" || true
 
-/path/to/your/backup.sh
+/path/to/your/backup.sh 9>&-
 rc=$?
 
 curl -fsS -m 10 --retry 3 -o /dev/null "$PING_URL/$rc" || true
@@ -43,7 +47,9 @@ exit $rc
 
 - `/start` lets the monitor measure how long the job takes and notice a run that hangs.
 - `flock` skips a run while the previous one is still going, so a later run's success ping cannot clear a hung run's
-  `/start`. A skipped run sends no ping. Keep these two lines where `flock` is available (util-linux on Linux).
+  `/start`. A skipped run sends no ping and logs why. Give each job its own lock file, or two jobs block each other.
+  If the lock file cannot be opened or `flock` is missing (it comes with util-linux on Linux), the script fails
+  instead of running unguarded. `9>&-` keeps background processes started by the job from holding the lock.
 - `$PING_URL/$rc` sends the exit code: `0` is a success, anything else is reported as a failure.
 - `|| true` keeps a monitoring outage from failing your job, and `exit $rc` keeps the real exit code, so
   [execution logs](LOGS.md) still mark a failed run as failed.
