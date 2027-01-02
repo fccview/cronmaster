@@ -8,7 +8,8 @@ const generateStableJobId = (
   comment?: string,
   lineIndex?: number
 ): string => {
-  const content = `${schedule}|${command}|${user}|${comment || ""}|${
+  const commentBeforePipe = (comment || "").split("|")[0].trim();
+  const content = `${schedule}|${command}|${user}|${commentBeforePipe}|${
     lineIndex || 0
   }`;
   const hash = createHash("md5").update(content).digest("hex");
@@ -253,74 +254,42 @@ export const resumeJobInLines = (
   return newCronEntries;
 };
 
+const RESERVED_COMMENT_START = /^(\|\s*)*(User:|System Crontab|PAUSED:)/;
+const RESERVED_COMMENT_GUARD = "| ";
+const LOGS_SEGMENT = /^logsEnabled:\s*(true|false)$/i;
+const ID_SEGMENT = /^id:\s*([a-z0-9]{8}|[a-z0-9]{4}-[a-z0-9]{4})$/i;
+
 export const parseCommentMetadata = (
   commentText: string
 ): { comment: string; logsEnabled: boolean; uuid?: string } => {
-  if (!commentText) {
-    return { comment: "", logsEnabled: false };
-  }
+  const commentSegments: string[] = [];
+  const logsFlags: string[] = [];
+  const uuids: string[] = [];
 
-  const parts = commentText.split("|").map((p) => p.trim());
-  let comment = "";
-  let logsEnabled = false;
-  let uuid: string | undefined;
+  for (const segment of commentText.split("|")) {
+    const logsMatch = segment.trim().match(LOGS_SEGMENT);
+    const idMatch = segment.trim().match(ID_SEGMENT);
 
-  if (parts.length > 1) {
-    const firstPartIsMetadata =
-      parts[0].match(/logsEnabled:\s*(true|false)/i) ||
-      parts[0].match(/id:\s*([a-z0-9]{8}|[a-z0-9]{4}-[a-z0-9]{4})/i);
-
-    if (firstPartIsMetadata) {
-      comment = "";
-      const metadata = parts.join("|").trim();
-
-      const logsMatch = metadata.match(/logsEnabled:\s*(true|false)/i);
-      if (logsMatch) {
-        logsEnabled = logsMatch[1].toLowerCase() === "true";
-      }
-
-      const uuidMatches = Array.from(
-        metadata.matchAll(/id:\s*([a-z0-9]{8}|[a-z0-9]{4}-[a-z0-9]{4})/gi)
-      );
-      if (uuidMatches.length > 0) {
-        uuid = uuidMatches[uuidMatches.length - 1][1].toLowerCase();
-      }
+    if (logsMatch) {
+      logsFlags.push(logsMatch[1].toLowerCase());
+    } else if (idMatch) {
+      uuids.push(idMatch[1].toLowerCase());
     } else {
-      comment = parts[0] || "";
-      const metadata = parts.slice(1).join("|").trim();
-
-      const logsMatch = metadata.match(/logsEnabled:\s*(true|false)/i);
-      if (logsMatch) {
-        logsEnabled = logsMatch[1].toLowerCase() === "true";
-      }
-
-      const uuidMatches = Array.from(
-        metadata.matchAll(/id:\s*([a-z0-9]{8}|[a-z0-9]{4}-[a-z0-9]{4})/gi)
-      );
-      if (uuidMatches.length > 0) {
-        uuid = uuidMatches[uuidMatches.length - 1][1].toLowerCase();
-      }
-    }
-  } else {
-    const logsMatch = commentText.match(/logsEnabled:\s*(true|false)/i);
-    const uuidMatch = commentText.match(
-      /id:\s*([a-z0-9]{8}|[a-z0-9]{4}-[a-z0-9]{4})/i
-    );
-
-    if (logsMatch || uuidMatch) {
-      if (logsMatch) {
-        logsEnabled = logsMatch[1].toLowerCase() === "true";
-      }
-      if (uuidMatch) {
-        uuid = uuidMatch[1].toLowerCase();
-      }
-      comment = "";
-    } else {
-      comment = parts[0] || "";
+      commentSegments.push(segment);
     }
   }
 
-  return { comment, logsEnabled, uuid };
+  const comment = commentSegments.join("|").trim();
+  const isGuarded =
+    uuids.length > 0 &&
+    comment.startsWith(RESERVED_COMMENT_GUARD) &&
+    RESERVED_COMMENT_START.test(comment);
+
+  return {
+    comment: isGuarded ? comment.slice(RESERVED_COMMENT_GUARD.length) : comment,
+    logsEnabled: logsFlags[0] === "true",
+    uuid: uuids.at(-1),
+  };
 };
 
 export const formatCommentWithMetadata = (
@@ -340,7 +309,10 @@ export const formatCommentWithMetadata = (
   const metadata = metadataParts.join(" | ");
 
   if (trimmedComment) {
-    return `${trimmedComment} | ${metadata}`;
+    const guard = RESERVED_COMMENT_START.test(trimmedComment)
+      ? RESERVED_COMMENT_GUARD
+      : "";
+    return `${guard}${trimmedComment} | ${metadata}`;
   }
 
   return metadata;
