@@ -254,6 +254,8 @@ export const resumeJobInLines = (
   return newCronEntries;
 };
 
+const RESERVED_COMMENT_START = /^(\|\s*)*(User:|System Crontab|PAUSED:)/;
+const RESERVED_COMMENT_GUARD = "| ";
 const LOGS_SEGMENT = /^logsEnabled:\s*(true|false)$/i;
 const ID_SEGMENT = /^id:\s*([a-z0-9]{8}|[a-z0-9]{4}-[a-z0-9]{4})$/i;
 
@@ -277,8 +279,13 @@ export const parseCommentMetadata = (
     }
   }
 
+  const comment = commentSegments.join("|").trim();
+  const isGuarded =
+    comment.startsWith(RESERVED_COMMENT_GUARD) &&
+    RESERVED_COMMENT_START.test(comment);
+
   return {
-    comment: commentSegments.join("|").trim(),
+    comment: isGuarded ? comment.slice(RESERVED_COMMENT_GUARD.length) : comment,
     logsEnabled: logsFlags[0] === "true",
     uuid: uuids.at(-1),
   };
@@ -301,7 +308,10 @@ export const formatCommentWithMetadata = (
   const metadata = metadataParts.join(" | ");
 
   if (trimmedComment) {
-    return `${trimmedComment} | ${metadata}`;
+    const guard = RESERVED_COMMENT_START.test(trimmedComment)
+      ? RESERVED_COMMENT_GUARD
+      : "";
+    return `${guard}${trimmedComment} | ${metadata}`;
   }
 
   return metadata;

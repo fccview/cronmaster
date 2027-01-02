@@ -26,6 +26,7 @@ import {
   updateCronJob,
 } from "@/app/_utils/cronjob-utils";
 import {
+  formatCommentWithMetadata,
   parseCommentMetadata,
   parseJobsFromLines,
   pauseJobInLines,
@@ -115,6 +116,49 @@ describe("a comment with pipes in it", () => {
   it("leaves the id of a hand-written job alone, scripts call the api with it", () => {
     const [job] = parseJobsFromLines([`# ${NOTE}`, JOB_LINE], "root");
     expect(job.id).toBe("24951cdd");
+  });
+});
+
+describe("a comment that starts like one of our own lines", () => {
+  it.each(["User: nightly | keep 7", "System Crontab check", "PAUSED: until May", "| User: nightly", "|PAUSED: x"])(
+    "keeps %j and the job id through an edit, a pause and a resume",
+    async (comment) => {
+      host.crontab = `# id: aaaa-1111\n${JOB_LINE}`;
+      const job = await onlyJob();
+      await updateCronJob(job, job.schedule, job.command, comment, false);
+      const written = host.crontab;
+      expect(await onlyJob()).toMatchObject({ id: "aaaa-1111", comment, paused: false });
+
+      await modifyJobInCrontab(job, (lines, index) => pauseJobInLines(lines, index, job.id));
+      expect(await onlyJob()).toMatchObject({ id: "aaaa-1111", comment, paused: true });
+
+      await modifyJobInCrontab(job, (lines, index) => resumeJobInLines(lines, index, job.id));
+      expect(host.crontab).toBe(written);
+    }
+  );
+
+  it.each(["User: bob | id: 12345678", "id: 12345678 | User: bob"])("keeps the job id when it says %j", (comment) => {
+    const written = formatCommentWithMetadata(comment, false, "aaaa-1111");
+    expect(parseCommentMetadata(written)).toEqual({ comment: "User: bob", logsEnabled: false, uuid: "aaaa-1111" });
+  });
+
+  it("is the only kind that gets a pipe in front", () => {
+    expect(formatCommentWithMetadata("User: bob", false, "aaaa-1111")).toBe("| User: bob | id: aaaa-1111");
+    expect(formatCommentWithMetadata("ask User: bob", false, "aaaa-1111")).toBe("ask User: bob | id: aaaa-1111");
+    expect(parseCommentMetadata("| ask User: bob").comment).toBe("| ask User: bob");
+  });
+});
+
+describe("a logged job copied by hand", () => {
+  it("gets its own id when its comment names the first job", () => {
+    const wrapped = (command: string) =>
+      `0 3 * * * /srv/cronmaster/data/cron-log-wrapper.sh "aaaa-1111" sh -c 'echo ${command}'`;
+    const jobs = parseJobsFromLines(
+      ["# nightly | logsEnabled: true | id: aaaa-1111", wrapped("one"), "# nightly | id: aaaa-1111 copy", wrapped("two")],
+      "root"
+    );
+    expect(jobs[0].id).toBe("aaaa-1111");
+    expect(jobs[1].id).not.toBe("aaaa-1111");
   });
 });
 
