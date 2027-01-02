@@ -147,6 +147,11 @@ describe("a comment that starts like one of our own lines", () => {
     expect(formatCommentWithMetadata("ask User: bob", false, "aaaa-1111")).toBe("ask User: bob | id: aaaa-1111");
     expect(parseCommentMetadata("| ask User: bob").comment).toBe("| ask User: bob");
   });
+
+  it("keeps the id of a hand-written job that already starts with a pipe", () => {
+    const [job] = parseJobsFromLines(["# | User: nightly", JOB_LINE], "root");
+    expect(job).toMatchObject({ id: "bd105943", comment: "| User: nightly" });
+  });
 });
 
 describe("a logged job copied by hand", () => {

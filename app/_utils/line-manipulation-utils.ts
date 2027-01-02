@@ -281,6 +281,7 @@ export const parseCommentMetadata = (
 
   const comment = commentSegments.join("|").trim();
   const isGuarded =
+    uuids.length > 0 &&
     comment.startsWith(RESERVED_COMMENT_GUARD) &&
     RESERVED_COMMENT_START.test(comment);
 
